@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Рецепты</title>
+<meta name="description" content="Домашние рецепты: салаты, супы, горячее, выпечка." />
+<style>
+  :root {
+    --paper: #f2ede2; --ink: #1c1a15; --muted: #6b6455; --accent: #b23a2b; --rule: #1c1a1520;
+    color-scheme: light dark;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --paper: #16150f; --ink: #ece5d5; --muted: #948b78; --accent: #d4543f; --rule: #ece5d51f; }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--paper); color: var(--ink);
+    font: 18px/1.6 "Iowan Old Style", Palatino, Georgia, serif;
+  }
+  main { max-width: 42rem; margin: 0 auto; padding: 2.5rem 16px 4rem; }
+  h1 { font-size: 2.6rem; font-weight: 400; margin: 0 0 1rem; }
+  nav { display: flex; flex-wrap: wrap; gap: .4rem 1rem; padding-bottom: 1.5rem; border-bottom: 1px solid var(--rule); }
+  nav a { color: var(--muted); }
+  a { color: var(--accent); }
+  article { padding: 2rem 0; border-bottom: 1px solid var(--rule); scroll-margin-top: 1rem; }
+  article h1 { font-size: 1.9rem; margin: 0 0 .5rem; }
+  article h2 { font-size: .85rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 1.5rem 0 .4rem; font-weight: 600; }
+  ul, ol { padding-left: 1.4rem; }
+  li { margin: .2rem 0; }
+  .error { color: var(--muted); font-style: italic; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Рецепты</h1>
+  <nav id="toc"></nav>
+  <div id="recipes"></div>
+</main>
+<script>
+  // Order on the page. Add a line here when you add a recipe file.
+  const RECIPES = [
+    "salat-venskiy", "seledka-pod-shuboy", "olivye",
+    "shchavelnyy-sup", "borshch",
+    "osminogi-tushenye", "govyazhi-shcheki",
+    "trubochki-vafelnye",
+  ];
+
+  const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const inline = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/\*(.+?)\*/g, "<em>$1</em>");
+
+  // Minimal Markdown: headings, bullet and numbered lists, paragraphs.
+  function render(md) {
+    const out = [];
+    let list = null, para = [];
+    const flushPara = () => { if (para.length) { out.push(`<p>${inline(para.join(" "))}</p>`); para = []; } };
+    const closeList = () => { if (list) { out.push(`</${list}>`); list = null; } };
+    for (const raw of md.split(/\r?\n/)) {
+      const line = raw.trim();
+      let m;
+      if (!line) { flushPara(); closeList(); }
+      else if ((m = line.match(/^(#{1,3})\s+(.*)$/))) { flushPara(); closeList(); out.push(`<h${m[1].length}>${inline(m[2])}</h${m[1].length}>`); }
+      else if ((m = line.match(/^(?:[-*]|(\d+)\.)\s+(.*)$/))) {
+        flushPara();
+        const tag = m[1] ? "ol" : "ul";
+        if (list !== tag) { closeList(); out.push(`<${tag}>`); list = tag; }
+        out.push(`<li>${inline(m[2])}</li>`);
+      } else { closeList(); para.push(line); }
+    }
+    flushPara(); closeList();
+    return out.join("\n");
+  }
+
+  const toc = document.getElementById("toc");
+  const box = document.getElementById("recipes");
+
+  Promise.all(RECIPES.map((name) =>
+    fetch(`${name}.md`).then((r) => r.ok ? r.text() : Promise.reject(r.status))
+      .then((md) => ({ name, md }), () => ({ name, md: null }))
+  )).then((items) => {
+    for (const { name, md } of items) {
+      const art = document.createElement("article");
+      art.id = name;
+      art.innerHTML = md ? render(md) : `<p class="error">Не удалось загрузить ${name}.md</p>`;
+      box.append(art);
+      const title = md ? (md.match(/^#\s+(.*)$/m) || [, name])[1] : name;
+      const a = document.createElement("a");
+      a.href = `#${name}`; a.textContent = title;
+      toc.append(a);
+    }
+    if (location.hash) document.querySelector(location.hash)?.scrollIntoView();
+  });
+</script>
+</body>
+</html>
