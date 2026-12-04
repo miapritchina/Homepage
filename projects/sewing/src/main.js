@@ -4,7 +4,7 @@ import { FIELDS, MIA, POSES, STANDARD, statureOf, withStature } from './body.js'
 import { FABRICS } from './cloth.js';
 import { PIECE_COLORS, SEAM_COLORS, STARTERS, bounds, cutSeams, edgeAt, edgeById, edges, exampleDress, mirrored, onFabric, rings, seamSides, tidy, uid } from './pattern.js';
 import { importSvg, scalePieces } from './svgimport.js';
-import { cutPiece, dartInfo, dartStart, gluePieces, nearestOnRing, pivotDart, setDart, syncTwin } from './surgery.js';
+import { blendCorner, cutPiece, dartInfo, dartStart, gluePieces, nearestOnRing, pivotDart, reflected, setDart, spreadPiece, syncTwin, trueDart } from './surgery.js';
 import { autosave, store } from './store.js';
 import { reportError } from './telemetry.js';
 import { createView2D } from './view2d.js';
@@ -42,6 +42,7 @@ const app = {
   commit() { syncTwin(app.doc.garment, app.piece(app.sel.piece)); pushHistory(); render(); },
   /** Cut every piece the line goes right across (or only the selected one, when it is one of them). */
   cutAlong(p, q) {
+    if (app.mode === 'spread') return spreadDialog(p, q);
     const g = app.doc.garment, sel = app.piece(app.sel.piece);
     let made = [], why = null;
     for (const piece of g.pieces.slice()) {
@@ -49,7 +50,7 @@ const app = {
       const r = cutPiece(g, piece, p, q);
       if (typeof r === 'string') why = r; else if (r) made = made.concat(r);
     }
-    if (!made.length) { toast(why || 'The cut has to go right across the piece, from one side of its outline to another.'); return render(); }
+    if (!made.length) { toast(why || 'The seam line has to go right across the piece, from one side of its outline to another.'); return render(); }
     app.mode = null; app.cutPts = [];
     app.sel = { piece: null, pt: null, seg: null, ring: 0, cord: null, seam: null };
     pruneSeams(); app.commit();
@@ -84,7 +85,7 @@ const app = {
     if (why) return toast(why);
     app.mode = null; app.sel.pt = piece.pts.indexOf(tip); app.sel.seg = null;
     pruneSeams(); app.commit();
-    toast('Dart moved. The tip stayed where it was; the piece pivoted around it.');
+    toast('Dart value moved. The dart point stayed where it was; the piece pivoted around it.');
   },
   /** Drawing a new piece: each tap is a corner; tapping the first corner again closes it. */
   draftTap(wx, wy, reach) {
@@ -281,13 +282,16 @@ function renderChrome() {
     const cutActs = () => (edges(piece).some(e => e.ring === r && sewn(piece, e.id)) ? '' : '<button data-act="cut-sew">Sew closed as a dart</button>') + '<button data-act="cut-del" class="danger">Delete cut-out</button>';
     if (!piece) hint = 'Tap a piece to reshape it: move its edges and points, cut it, glue it, pleat it.';
     else if (app.mode === 'cut') {
-      hint = app.cutPts.length ? 'Now tap the outline where the cut should end.' : 'Tap the outline where the cut should start, then where it should end.';
+      hint = app.cutPts.length ? 'Now tap the outline where the new seam line should end.' : 'Adding a seam line: tap the outline where it should start, then where it should end.';
       acts = '<b>Cut</b><button data-act="mode-cancel">Cancel</button>';
+    } else if (app.mode === 'spread') {
+      hint = app.cutPts.length ? 'Now tap the outline where the slash line should end.' : 'Cut and spread: tap the outline where the slash line starts, then where it ends.';
+      acts = '<b>Cut and spread</b><button data-act="mode-cancel">Cancel</button>';
     } else if (app.mode === 'dart-move') {
-      hint = 'Tap the outline where the dart should open instead. Its tip stays put and the piece pivots around it.';
-      acts = '<b>Move dart</b><button data-act="mode-cancel">Cancel</button>';
+      hint = 'Moving dart value: tap the outline where the dart should open instead. The dart point stays put and the piece pivots around it.';
+      acts = '<b>Move dart value</b><button data-act="mode-cancel">Cancel</button>';
     } else if (app.mode === 'glue') {
-      hint = 'Now tap the edge of another piece to glue it on. That piece moves over and the two become one.';
+      hint = 'Removing a seam line: tap the edge of another piece to glue it on. That piece moves over and the two become one.';
       acts = '<b>Glue</b><button data-act="mode-cancel">Cancel</button>';
     } else if (cord) {
       hint = 'Drawstring across the piece. Drag its ends to move it.';
@@ -296,27 +300,29 @@ function renderChrome() {
       const p = ring[app.sel.pt];
       if (p.dart && !r) {
         const d = dartInfo(ring, dartStart(ring, app.sel.pt));
-        hint = 'Drag the tip to swing or lengthen the dart, drag a leg to slide it along the edge.';
-        acts = `<b>Dart · ${fmt(d.w)} wide, ${fmt(d.len)} long</b><button data-act="dart-rot" data-v="-5" aria-label="Rotate dart left">⟲</button><button data-act="dart-rot" data-v="5" aria-label="Rotate dart right">⟳</button><button data-act="dart-edit">Size and angle…</button><button data-act="dart-move">Move to another edge</button><button data-act="dart-del" class="danger">Delete dart</button>`;
+        const la = Math.hypot(d.A.x - d.P.x, d.A.y - d.P.y), lb = Math.hypot(d.B.x - d.P.x, d.B.y - d.P.y), off = Math.abs(la - lb) > 0.1;
+        hint = off ? `The dart arms are ${fmt(la)} and ${fmt(lb)}. They should match: true the dart.` : 'Drag the dart point to swing or lengthen the dart, drag a dart arm to slide it along the edge.';
+        acts = `<b>Dart · value ${fmt(d.w)}, ${fmt(d.len)} long</b>${off ? '<button data-act="dart-true" class="primary">True dart</button>' : ''}<button data-act="dart-rot" data-v="-5" aria-label="Rotate dart left">⟲</button><button data-act="dart-rot" data-v="5" aria-label="Rotate dart right">⟳</button><button data-act="dart-edit">Size and angle…</button><button data-act="dart-move">Move dart value</button><button data-act="dart-del" class="danger">Delete dart</button>`;
       }
       else if (p.dart) { hint = 'Dart point.'; acts = '<button data-act="dart-del" class="danger">Delete dart</button>'; }
       else if (r) { hint = 'Point of a cut-out. Drag it to reshape the cut-out.'; acts = `<button data-act="pt-del" class="danger"${ring.length <= 3 ? ' disabled' : ''}>Delete point</button>${cutActs()}`; }
       else {
-        hint = p.smooth ? 'A round point lies inside an edge.' : 'A square point is a corner: edges start and end at corners.';
-        acts = `<button data-act="pt-kind">${p.smooth ? 'Make corner' : 'Make smooth'}</button><button data-act="pt-del" class="danger"${ring.length <= 3 ? ' disabled' : ''}>Delete point</button>`;
+        hint = p.smooth ? 'A round point lies inside an edge.' : 'A square point is a corner: edges start and end at corners. Blending it makes the line flow through.';
+        acts = `<button data-act="pt-move">Move by…</button><button data-act="pt-kind">${p.smooth ? 'Make corner' : 'Blend'}</button><button data-act="pt-del" class="danger"${ring.length <= 3 ? ' disabled' : ''}>Delete point</button>`;
       }
     } else if (app.sel.seg !== null && ring[app.sel.seg]) {
       const a = ring[app.sel.seg], leg = a.dart === 1 || a.dart === 2, ed = edgeAt(piece, r, app.sel.seg)?.edge;
+      const straightSeg = !a.c && !r && !leg, straightEdge = ed && !ed.dart && ed.chains.length === 1 && ed.poly.length === 2;
       const shape = `<button data-act="seg-add">Add point</button><button data-act="seg-curve">${a.c ? 'Make straight' : 'Make curved'}</button>`;
       if (r) { hint = 'Edge of a cut-out.'; acts = shape + cutActs(); }
-      else if (leg || !ed) { hint = 'Leg of a dart.'; acts = shape + '<button data-act="dart-del" class="danger">Delete dart</button>'; }
+      else if (leg || !ed) { hint = 'Dart arm. Drag it to slide the dart along its edge.'; acts = shape + '<button data-act="dart-del" class="danger">Delete dart</button>'; }
       else {
         hint = ed.pleat ? `Pleated: ${ed.pleat.n} × ${fmt(ed.pleat.w)}, ${fmt(ed.sew)} when sewn.` : ed.gather ? `Drawstring pulls this edge in to ${fmt(ed.length * ed.gather)}.` : 'Drag the edge to move all of it.';
-        acts = `<b>${esc(ed.name)} · ${fmt(ed.length)}</b><button data-act="pleats" aria-pressed="${!!ed.pleat}">Pleats…</button><button data-act="drawstring" aria-pressed="${!!ed.gather}">Drawstring…</button><button data-act="glue-start">Glue to…</button>${shape}<button data-act="dart-add">Add dart</button>`;
+        acts = `<b>${esc(ed.name)} · ${fmt(ed.length)}</b><button data-act="pleats" aria-pressed="${!!ed.pleat}">Pleats…</button><button data-act="drawstring" aria-pressed="${!!ed.gather}">Drawstring…</button>${straightSeg ? '<button data-act="seg-len">Length…</button>' : ''}<button data-act="glue-start">Glue to…</button>${straightEdge ? '<button data-act="unfold">Unfold (on the fold)</button>' : ''}${shape}<button data-act="dart-add">Add dart</button>`;
       }
     } else {
       hint = 'Drag an edge or a point to move it. Tap an edge for pleats, a drawstring, darts or glue.';
-      acts = `<b>${esc(piece.name)}</b><button data-act="cut-start">Cut</button>${mirrorBtn}<button data-act="dart-add">Dart</button><button data-act="diamond-add">Diamond dart</button><button data-act="cord-add">Drawstring across</button>`;
+      acts = `<b>${esc(piece.name)}</b><button data-act="cut-start">Cut</button><button data-act="spread-start">Cut and spread</button>${mirrorBtn}<button data-act="dart-add">Dart</button><button data-act="diamond-add">Diamond dart</button><button data-act="cord-add">Drawstring across</button>`;
     }
   } else if (app.tool === 'sew') {
     const seam = g.seams.find(s => s.id === app.sel.seam), info = seam && seamInfo(seam);
@@ -324,8 +330,8 @@ function renderChrome() {
     else if (app.pendingEdge) { hint = 'Now tap the edge to sew it to.'; acts = '<button data-act="sew-cancel">Cancel</button>'; }
     else if (info) {
       const n = g.seams.indexOf(seam) + 1;
-      hint = `Seam ${n}: ${info.label} (${fmt(info.ea.length)} and ${fmt(info.eb.length)}).`;
-      acts = (info.warn && !seam.ok ? `<span class="warn">These edges differ by ${fmt(info.diff)}. The longer one will gather.</span><button data-act="seam-keep">Keep seam</button>` : '')
+      hint = `Seam ${n}: ${info.label} (${fmt(info.ea.length)} and ${fmt(info.eb.length)}${info.diff > 0.1 ? `, ${fmt(info.diff)} of ease` : ', true'}).`;
+      acts = (info.warn && !seam.ok ? `<span class="warn">These edges are not true: they differ by ${fmt(info.diff)}. The longer one will be eased or gathered in.</span><button data-act="seam-keep">Keep seam</button>` : '')
         + '<button data-act="seam-add">Add another edge</button>' + pullButtons('gather', seam.g) + `<button data-act="seam-flip">Reverse direction</button><button data-act="seam-del" class="danger">Remove seam</button>`;
     } else hint = 'Tap an edge, then the edge to sew it to. Tap a coloured edge to change its seam.';
   }
@@ -364,6 +370,27 @@ function openMenu(anchor, html, cls = '') {
   const r = anchor.getBoundingClientRect(), m = menu.getBoundingClientRect();
   menu.style.left = `${Math.max(8, Math.min(r.left, innerWidth - m.width - 8))}px`;
   menu.style.top = `${r.bottom + 6 + m.height > innerHeight - 8 ? Math.max(8, r.top - 6 - m.height) : r.bottom + 6}px`;
+}
+
+// ---------- cut and spread ----------
+
+async function spreadDialog(p, q) {
+  const piece = app.piece(app.sel.piece), f = app.doc.mannequin.units === 'in' ? 2.54 : 1, u = f > 1 ? 'in' : 'cm';
+  app.cutPts = [p, q]; render();
+  const res = await openModal(
+    `<h3>Cut and spread</h3>
+     <p>The piece is slashed along the line, one side moves, and the outline is blended across the gap.</p>
+     <label class="field"><span>Volume</span><select name="dir"><option value="1">Increase (spread)</option><option value="-1">Decrease (overlap)</option></select></label>
+     <label class="field"><span>Where</span><select name="how"><option value="even">Evenly along the line</option><option value="start">Around the first point (opens at the second)</option><option value="end">Around the second point (opens at the first)</option></select></label>
+     <label class="field"><span>Amount</span><span class="num"><input name="v" type="number" inputmode="decimal" step="any" min="0.1" required value="${f > 1 ? 1 : 3}"><i>${u}</i></span></label>
+     <div class="row end"><button class="btn" data-cancel>Cancel</button><button class="btn primary">Spread</button></div>`,
+    m => ({ how: m.querySelector('[name=how]').value, amount: parseFloat(m.querySelector('[name=v]').value) * f * +m.querySelector('[name=dir]').value }));
+  app.cutPts = []; app.mode = null;
+  if (!res || !piece || !(Math.abs(res.amount) > 0)) return render();
+  const why = spreadPiece(piece, p, q, res.how, res.amount);
+  if (why) { toast(why); return render(); }
+  app.sel.pt = app.sel.seg = null; pruneSeams(); app.commit();
+  toast(res.amount > 0 ? 'Volume increased. Check that the blended edge flows through.' : 'Volume decreased. Check that the blended edge flows through.');
 }
 
 // ---------- pleats and drawstrings on an edge ----------
@@ -439,6 +466,38 @@ function act(name, target) {
     case 'del': return removePiece(piece.id);
     case 'color': piece.color = target.value; return app.commit();
     case 'cut-start': app.mode = 'cut'; app.cutPts = []; return render();
+    case 'spread-start': app.mode = 'spread'; app.cutPts = []; return render();
+    case 'dart-true': trueDart(ring, dartStart(ring, app.sel.pt)); return app.commit();
+    case 'unfold': {
+      const ed = edgeAt(piece, 0, app.sel.seg)?.edge; if (!ed) return;
+      const a = piece.pts[ed.from], b = piece.pts[ed.to], c = reflected(piece, a, b);
+      c.pos = { ...piece.pos }; c.placement = null;
+      g.pieces.push(c); copyOwnSeams(piece, c);
+      const r = gluePieces(g, piece, ed.id, c, ed.id);
+      if (typeof r === 'string') { g.pieces = g.pieces.filter(x => x !== c); pruneSeams(); toast(r); return render(); }
+      // where the outline runs straight across the fold line, the two halves of an edge become one edge
+      for (const id of [a.id, b.id]) blendCorner(g, piece, id);
+      app.sel.seg = app.sel.pt = null; pruneSeams(); app.commit();
+      return toast('Unfolded: the piece is now both halves, mirrored on that line.');
+    }
+    case 'seg-len': {
+      const i = app.sel.seg, a = ring[i], b = ring[(i + 1) % ring.length], L = Math.hypot(b.x - a.x, b.y - a.y), f = app.doc.mannequin.units === 'in' ? 2.54 : 1;
+      return openModal(
+        `<h3>Length</h3><label class="field"><span>Length of this line</span><span class="num"><input name="v" type="number" inputmode="decimal" step="any" min="0.1" required value="${+(L / f).toFixed(2)}"><i>${f > 1 ? 'in' : 'cm'}</i></span></label>
+         <p class="note">The line keeps its direction; its far end moves.</p>
+         <div class="row end"><button class="btn" data-cancel>Cancel</button><button class="btn primary">Set length</button></div>`,
+        m => parseFloat(m.querySelector('input').value) * f)
+        .then(v => { if (v > 0 && L > 0) { b.x = Math.round((a.x + (b.x - a.x) * v / L) * 100) / 100; b.y = Math.round((a.y + (b.y - a.y) * v / L) * 100) / 100; app.commit(); } });
+    }
+    case 'pt-move': {
+      const p = ring[app.sel.pt], f = app.doc.mannequin.units === 'in' ? 2.54 : 1, u = f > 1 ? 'in' : 'cm';
+      return openModal(
+        `<h3>Move point</h3><label class="field"><span>Right (left is negative)</span><span class="num"><input name="x" type="number" inputmode="decimal" step="any" required value="0"><i>${u}</i></span></label>
+         <label class="field"><span>Down (up is negative)</span><span class="num"><input name="y" type="number" inputmode="decimal" step="any" required value="0"><i>${u}</i></span></label>
+         <div class="row end"><button class="btn" data-cancel>Cancel</button><button class="btn primary">Move</button></div>`,
+        m => [parseFloat(m.querySelector('[name=x]').value) * f, parseFloat(m.querySelector('[name=y]').value) * f])
+        .then(v => { if (v && v.every(Number.isFinite)) { p.x = Math.round((p.x + v[0]) * 100) / 100; p.y = Math.round((p.y + v[1]) * 100) / 100; app.commit(); } });
+    }
     case 'glue-start': { const ed = edgeAt(piece, 0, app.sel.seg)?.edge; if (!ed) return; app.mode = 'glue'; app.pendingEdge = { p: piece.id, e: ed.id }; return render(); }
     case 'mode-cancel': app.mode = null; if (app.sel.pt === null && app.sel.seg === null) app.sel.tapAt = null; app.cutPts = []; app.pendingEdge = null; return render();
     case 'pleats': case 'drawstring': {
@@ -478,10 +537,10 @@ function act(name, target) {
       if (name === 'dart-rot') { setDart(ring, first, { w: d.w, len: d.len, ang: Math.max(-75, Math.min(75, Math.round(d.ang / 5) * 5 + +target.dataset.v)) }); return app.commit(); }
       return openModal(
         `<h3>Dart</h3>
-         <label class="field"><span>Width at the edge</span><span class="num"><input name="w" type="number" inputmode="decimal" step="any" min="0.1" required value="${+(d.w / f).toFixed(2)}"><i>${u}</i></span></label>
+         <label class="field"><span>Dart value (width at the edge)</span><span class="num"><input name="w" type="number" inputmode="decimal" step="any" min="0.1" required value="${+(d.w / f).toFixed(2)}"><i>${u}</i></span></label>
          <label class="field"><span>Length</span><span class="num"><input name="l" type="number" inputmode="decimal" step="any" min="0.1" required value="${+(d.len / f).toFixed(2)}"><i>${u}</i></span></label>
          <label class="field"><span>Angle</span><span class="num"><input name="a" type="number" inputmode="decimal" step="any" min="-75" max="75" required value="${Math.round(d.ang)}"><i>°</i></span></label>
-         <p class="note">Angle 0 points the dart square to its edge. A rotated dart has legs of different length; the longer one eases in when sewn.</p>
+         <p class="note">Angle 0 points the dart square to its edge. A rotated dart has arms of different length: true it afterwards.</p>
          <div class="row end"><button class="btn" data-cancel>Cancel</button><button class="btn primary">Apply</button></div>`,
         m => ({ w: parseFloat(m.querySelector('[name=w]').value) * f, len: parseFloat(m.querySelector('[name=l]').value) * f, ang: parseFloat(m.querySelector('[name=a]').value) }))
         .then(v => { if (v && v.w > 0 && v.len > 0 && Math.abs(v.ang) <= 75) { setDart(ring, first, v); app.commit(); } });
@@ -839,7 +898,7 @@ menu.addEventListener('click', async e => {
     return toast('Example dress loaded. Press Simulate to drape it.');
   }
   addPieces([STARTERS[k].make(app.doc.mannequin.m)]);
-  if (!addPieces.told) { addPieces.told = true; toast('Starter pieces are drafted from the current body’s measurements.'); }
+  if (!addPieces.told) { addPieces.told = true; toast('Blocks are drafted from the current body’s measurements.'); }
 });
 
 $('file-svg').addEventListener('change', async e => {

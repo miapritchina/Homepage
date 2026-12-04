@@ -297,3 +297,88 @@ export function pivotDart(piece, first, x, y) {
   piece.pts = out;
   return null;
 }
+
+/** Truing a dart: its two arms must be the same length to sew together, so the shorter one is drawn out to match. */
+export function trueDart(ring, first) {
+  const { A, P, B } = dartInfo(ring, first), la = Math.hypot(A.x - P.x, A.y - P.y), lb = Math.hypot(B.x - P.x, B.y - P.y), L = Math.max(la, lb);
+  for (const [q, l] of [[A, la], [B, lb]]) if (l > 0 && l < L) { q.x = round(P.x + (q.x - P.x) * L / l); q.y = round(P.y + (q.y - P.y) * L / l); }
+  delete A.c; delete P.c;
+}
+
+// ---------- cut and spread ----------
+
+/**
+ * Cut and spread: slash the piece along the line p-q (table coordinates) and move one side away
+ * from the other, then blend the outline across the gap. `how` is 'even' (the whole line opens by
+ * `amount`), or 'start' / 'end' (the line stays closed at that end of it and opens by `amount` at
+ * the other: volume around a point). A negative amount overlaps instead, taking volume out.
+ * Edges keep their seams. Returns a reason string if it cannot be done.
+ */
+export function spreadPiece(piece, p, q, how, amount) {
+  const P = [p[0] - piece.pos.x, p[1] - piece.pos.y], Q = [q[0] - piece.pos.x, q[1] - piece.pos.y];
+  const hits = crossings(piece.pts, P, Q);
+  if (hits.length !== 2) return hits.length < 2 ? 'The slash line has to go right across the piece.' : 'Draw the slash line so it crosses the outline only twice.';
+  if ((piece.cuts || []).some(c => crossings(c, P, Q).length)) return 'The slash line runs through a cut-out. Move one of them.';
+  const ring = piece.pts, [h1, h2] = hits;
+  if ([h1, h2].some(h => ring[h.i].dart === 1 || ring[h.i].dart === 2)) return 'The slash line runs through a dart arm. Start it beside the dart, or at the dart point.';
+  let X1, X2;
+  if (h1.i === h2.i) { X2 = insertAt(piece, ring, h1.i, h2.t); X1 = insertAt(piece, ring, h1.i, h1.t / h2.t); }
+  else { X2 = insertAt(piece, ring, h2.i, h2.t); X1 = insertAt(piece, ring, h1.i, h1.t); }
+  X1.smooth = X2.smooth = true;
+  const p1 = ring.indexOf(X1), p2 = ring.indexOf(X2), stay = ring.slice(p1, p2 + 1), go = [...ring.slice(p2 + 1), ...ring.slice(0, p1)];
+  // which end of the slash did the first tap mark?
+  const firstIsX1 = Math.hypot(X1.x - P[0], X1.y - P[1]) <= Math.hypot(X2.x - P[0], X2.y - P[1]);
+  const hinge = how === 'even' ? null : (how === 'start') === firstIsX1 ? X1 : X2, far = hinge === X1 ? X2 : X1;
+  const L = Math.hypot(X2.x - X1.x, X2.y - X1.y) || 1, nx0 = -(X2.y - X1.y) / L, ny0 = (X2.x - X1.x) / L;
+  const cx = go.reduce((t, v) => t + v.x, 0) / (go.length || 1), cy = go.reduce((t, v) => t + v.y, 0) / (go.length || 1);
+  const side = Math.sign((cx - X1.x) * nx0 + (cy - X1.y) * ny0) || 1, nx = nx0 * side, ny = ny0 * side;
+  let tf;
+  if (!hinge) tf = (x, y) => [x + nx * amount, y + ny * amount];
+  else {
+    let th = amount / L;
+    const rot = (x, y, a) => [hinge.x + (x - hinge.x) * Math.cos(a) - (y - hinge.y) * Math.sin(a), hinge.y + (x - hinge.x) * Math.sin(a) + (y - hinge.y) * Math.cos(a)];
+    const t = rot(far.x, far.y, 0.01); if (((t[0] - far.x) * nx + (t[1] - far.y) * ny) < 0) th = -th;
+    tf = (x, y) => rot(x, y, th);
+  }
+  const hull = flat([X2, ...go, X1]);
+  const move = v => { const o = { ...v }; [o.x, o.y] = tf(v.x, v.y).map(round); if (v.c) { o.c = []; for (let k = 0; k < v.c.length; k += 2) o.c.push(...tf(v.c[k], v.c[k + 1]).map(round)); } return o; };
+  const moved = go.map(move), mk = v => { const o = move(v); o.id = piece.nextPt++; o.smooth = true; delete o.en; delete o.g; delete o.pl; delete o.dart; return o; };
+  const out = [...stay];
+  // the far side of each end of the slash: a copy that travels with the moved part, blended to the original by a straight line
+  if (X2 === hinge) { if (X2.c) X2.c = move(X2).c; }
+  else { const Y2 = mk(X2); delete X2.c; if (amount < 0) { X2.x = round((X2.x + Y2.x) / 2); X2.y = round((X2.y + Y2.y) / 2); if (Y2.c) X2.c = Y2.c; } else out.push(Y2); }
+  out.push(...moved);
+  if (X1 !== hinge) { const Y1 = mk(X1); delete Y1.c; if (amount < 0) { X1.x = round((X1.x + Y1.x) / 2); X1.y = round((X1.y + Y1.y) / 2); } else out.push(Y1); }
+  for (const c of piece.cuts || []) if (within(c[0].x, c[0].y, hull)) c.splice(0, c.length, ...c.map(move));
+  for (const c of piece.cords || []) if (within((c.a[0] + c.b[0]) / 2, (c.a[1] + c.b[1]) / 2, hull)) { c.a = tf(c.a[0], c.a[1]).map(round); c.b = tf(c.b[0], c.b[1]).map(round); }
+  piece.pts = out;
+  return null;
+}
+
+// ---------- on the fold ----------
+
+/** A copy of a piece reflected in the line through two of its points. */
+export function reflected(piece, a, b) {
+  const l = Math.hypot(b.x - a.x, b.y - a.y) || 1, ux = (b.x - a.x) / l, uy = (b.y - a.y) / l;
+  const rf = (x, y) => { const dx = x - a.x, dy = y - a.y, t = dx * ux + dy * uy; return [round(a.x + 2 * t * ux - dx), round(a.y + 2 * t * uy - dy)]; };
+  const c = clone(piece); c.id = uid('p'); delete c.twin;
+  for (const pts of rings(c)) for (const v of pts) { [v.x, v.y] = rf(v.x, v.y); if (v.c) for (let k = 0; k < v.c.length; k += 2) [v.c[k], v.c[k + 1]] = rf(v.c[k], v.c[k + 1]); }
+  for (const cd of c.cords || []) { cd.a = rf(cd.a[0], cd.a[1]); cd.b = rf(cd.b[0], cd.b[1]); }
+  return c;
+}
+
+/** Flow through: where the outline runs straight on through a corner, the corner goes and the two edges become one. */
+export function blendCorner(g, piece, id) {
+  const pts = piece.pts, n = pts.length, i = pts.findIndex(v => v.id === id); if (i < 0) return;
+  const v = pts[i], a = pts[(i - 1 + n) % n], b = pts[(i + 1) % n];
+  if (v.smooth || v.dart) return;
+  const from = a.c ? a.c.slice(-2) : [a.x, a.y], to = v.c ? v.c.slice(0, 2) : [b.x, b.y];
+  const d1 = Math.atan2(v.y - from[1], v.x - from[0]), d2 = Math.atan2(to[1] - v.y, to[0] - v.x);
+  let turn = Math.abs(d2 - d1); if (turn > Math.PI) turn = 2 * Math.PI - turn;
+  if (turn > 0.21) return; // more than about 12 degrees: a real corner
+  let j = (i - 1 + n) % n, k = 0;
+  while ((pts[j].smooth || pts[j].dart) && k++ < n) j = (j - 1 + n) % n;
+  const home = pts[j];
+  v.smooth = true; delete v.en; delete v.g; delete v.pl;
+  mapEnds(g, e => (e.p === piece.id && e.e === id ? [{ p: piece.id, e: home.id }] : [e]));
+}

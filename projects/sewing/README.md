@@ -40,31 +40,41 @@ Without Supabase, saved items live in this browser on this device only.
 
 ## Drafting: the Shape tool
 
-Tap a piece in the Shape tool; everything that changes a piece is there.
+Tap a piece in the Shape tool; everything that changes a piece is there. The names follow
+*How Patterns Work* (Assembil Books): blocks, dart point, dart arms and dart value, truing
+and blending, flow through, cut and spread, pivot.
+
+| In the book | In Calico |
+|---|---|
+| Adding a seam line | **Cut**: tap the outline where the seam line starts and where it ends. |
+| Removing a seam line | Tap a straight edge, **Glue to…**, tap the edge of the other piece. |
+| Moving dart value (pivot) | Tap a dart point, **Move dart value**, tap the outline where it should open. |
+| Increasing or decreasing volume, evenly | **Cut and spread**, mark the slash line, choose *Evenly along the line*. |
+| Increasing or decreasing volume around a point | **Cut and spread**, choose *Around the first / second point*. |
+| Truing a dart | Tap a dart point; when its arms differ, **True dart**. |
+| Truing a seam | Sew tool, tap the seam: both lengths and the ease between them are shown. |
+| Blending, flow through | Tap a corner point, **Blend**. |
+| Half block, cut on the fold | Tap the centre front or back edge, **Unfold (on the fold)**. |
 
 - **Move an edge**: drag an edge and all of it moves (lengthen a hem, widen a side).
   Small sideways wobbles are ignored, so it moves straight. Edge lengths are shown.
+- **Exact sizes**: tap a straight line, **Length…**; tap a point, **Move by…**; darts,
+  pleats, drawstrings and spreads all take typed values.
+- **Darts**: tap the piece, **Dart** (it lands on the straight edge nearest your tap), or
+  tap a straight edge, **Add dart**. Drag the dart point to swing or lengthen it, drag a
+  dart arm to slide it along its edge, rotate in 5° steps, or set dart value, length and
+  angle by number. **Diamond dart** adds one inside the piece. In an SVG, a closed shape
+  drawn inside a piece is imported as a cut-out; cut-outs with two or four corners are
+  sewn closed as darts straight away.
 - **Pleats**: tap an edge, **Pleats…**. Give the number of pleats or the size of one; the
   other follows, and the whole edge is pleated (knife pleats). The piece goes on the body
   already folded, and the edge sews at its pleated length.
 - **Drawstring**: tap an edge, **Drawstring…**, and say how far it pulls the edge in
   (a length or a percentage). **Drawstring across** puts one through the middle of a piece.
-- **Cut**: tap the piece, **Cut**, then tap the outline where the cut starts and where it
-  ends. It becomes two pieces; seams stay on both halves.
-- **Glue**: tap a straight edge, **Glue to…**, then tap a straight edge of another piece.
-  That piece moves over and the two become one.
 - **Mirror**: tap the piece, **Mirror**. Reshaping either piece changes the other.
   **Unlink mirror** separates them.
-- **Darts**: tap the piece, **Dart** (it lands on the straight edge nearest your tap), or
-  tap a straight edge, **Add dart**. Tap a dart point for its tools: drag the tip to swing
-  or lengthen it, drag a leg to slide it along its edge, rotate in 5° steps, or set width,
-  length and angle by number. **Move to another edge** pivots it: tap the outline where it
-  should open, and the piece swings around the dart's tip (waist dart to side dart, say).
-  **Diamond dart** adds one inside the piece.
-  In an SVG, a closed shape drawn inside a piece is imported as a cut-out; cut-outs with
-  two or four corners are sewn closed as darts straight away.
 - **New pieces**: **+ Piece** has **Draw a piece** (tap each corner, tap the first again to
-  close), **Rectangle…** by size, starter blocks drafted from the body, and SVG import.
+  close), **Rectangle…** by size, blocks drafted from the body, and SVG import.
 
 ## Sewing, placing and poses
 

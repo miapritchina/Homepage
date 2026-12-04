@@ -357,10 +357,10 @@ function skirt(m) {
 }
 
 export const STARTERS = {
-  'front-bodice': { label: 'Front bodice', make: m => bodice(m, false) },
-  'back-bodice': { label: 'Back bodice', make: m => bodice(m, true) },
-  sleeve: { label: 'Sleeve', make: sleeve },
-  skirt: { label: 'Skirt panel', make: skirt },
+  'front-bodice': { label: 'Front bodice block', make: m => bodice(m, false) },
+  'back-bodice': { label: 'Back bodice block', make: m => bodice(m, true) },
+  sleeve: { label: 'Sleeve block', make: sleeve },
+  skirt: { label: 'Skirt block', make: skirt },
 };
 
 /** Lay pieces out on the table so they do not overlap. */

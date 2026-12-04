@@ -221,3 +221,4 @@ details .field:last-child { border-bottom: 0; }
   .actions > * { flex: none; }
   .actions .warn { flex-basis: auto; }
 }
+.field select { height: 38px; max-width: 62%; padding: 0 8px; background: var(--paper); border: 1px solid var(--rule-strong); border-radius: 7px; font-size: 16px; }

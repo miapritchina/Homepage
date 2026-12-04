@@ -36,7 +36,7 @@ export function createView2D(app, svg) {
 
     const seamOf = new Map(); // "pieceId:edgeId" -> { seam, n }
     g.seams.forEach((s, i) => { for (const e of seamSides(s).flat()) seamOf.set(`${e.p}:${e.e}`, { seam: s, n: i + 1 }); });
-    const picking = app.tool === 'sew' || app.mode === 'glue';
+    const picking = app.tool === 'sew' || app.mode === 'glue', slashing = app.mode === 'cut' || app.mode === 'spread';
     const order = g.pieces.slice().sort((a, b) => (a.id === app.sel.piece) - (b.id === app.sel.piece));
     for (const p of order) {
       const sel = p.id === app.sel.piece, es = edges(p), b = bounds(p);
@@ -89,7 +89,7 @@ export function createView2D(app, svg) {
           });
         }
       });
-      if (app.tool === 'edit' && sel && app.mode === 'cut') for (const q of app.cutPts || []) h += `<circle class="cutmark" cx="${f(q[0] - p.pos.x)}" cy="${f(q[1] - p.pos.y)}" r="${px(7)}" stroke-width="${px(2)}"/>`;
+      if (app.tool === 'edit' && sel && slashing) for (const q of app.cutPts || []) h += `<circle class="cutmark" cx="${f(q[0] - p.pos.x)}" cy="${f(q[1] - p.pos.y)}" r="${px(7)}" stroke-width="${px(2)}"/>`;
       if (app.tool === 'edit' && sel && !app.mode) rings(p).forEach((pts, r) => {
         const n = pts.length, cur = (app.sel.ring || 0) === r;
         pts.forEach((a, i) => {
@@ -149,7 +149,7 @@ export function createView2D(app, svg) {
     const t = e.target.closest('[data-h]'), w = toWorld(e);
     drag = { kind: 'pan', sx: e.clientX, sy: e.clientY, wx: w[0], wy: w[1], vx: view.x, vy: view.y, moved: false, target: t ? { ...t.dataset } : null };
     if (app.tool === 'draw') return;
-    if (app.mode === 'cut') { drag.kind = 'cut'; return; }
+    if (app.mode === 'cut' || app.mode === 'spread') { drag.kind = 'cut'; return; }
     if (app.mode === 'dart-move') return;
     if (!t) return;
     const d = t.dataset, piece = app.piece(d.piece);
@@ -246,7 +246,7 @@ export function createView2D(app, svg) {
     // a tap
     const t = d.target || {};
     if (app.tool === 'draw') return app.draftTap(d.wx, d.wy, 18 / view.k);
-    if (app.mode === 'cut') return app.cutTap(d.wx, d.wy, 34 / view.k);
+    if (app.mode === 'cut' || app.mode === 'spread') return app.cutTap(d.wx, d.wy, 34 / view.k);
     if (app.mode === 'dart-move') return app.dartTap(d.wx, d.wy, 34 / view.k);
     if (app.tool === 'sew' || app.mode === 'glue') {
       // Fat touch targets overlap near corners, so pick the edge that is really closest to the finger.
