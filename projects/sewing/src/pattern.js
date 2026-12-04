@@ -3,7 +3,8 @@
 // A piece is a closed outline of points in centimetres, y pointing down as on
 // screen. Each point may carry the control points of the curve that leaves it:
 //   { id, x, y, c?: [x1, y1] | [x1, y1, x2, y2], smooth?: true, en?: 'edge name',
-//     g?: gather ratio of the edge that starts here, dart?: 1 | 2 | 3 }
+//     g?: drawstring ratio of the edge that starts here, pl?: { n, w } pleats along that edge,
+//     dart?: 1 | 2 | 3 }
 // A piece may also have `cuts` (more closed outlines, inside the first) and
 // `cords` (drawstring lines: { a: [x, y], b: [x, y], pull: ratio }).
 // A sewing edge runs from one corner to the next; `smooth` points lie inside an edge.
@@ -62,20 +63,34 @@ function structure(piece) {
             const j = (i + leg) % n, poly = [[pts[j].x, pts[j].y]]; run(j, poly);
             const c = { edge: pts[j].id, ring: r, poly, length: len(poly) };
             chains.push(c);
-            edgeList.push({ id: pts[j].id, ring: r, name: 'dart', dart: true, from: j, to: (j + 1) % n, poly, length: c.length, gather: null, chains: [c] });
+            edgeList.push({ id: pts[j].id, ring: r, name: 'dart', dart: true, from: j, to: (j + 1) % n, poly, length: c.length, sew: c.length, gather: null, chains: [c] });
           }
           i = (i + 2) % n; part = [[pts[i].x, pts[i].y]];
         } else { run(i, part); i = (i + 1) % n; }
       } while (i !== end && ++guard < 5000);
       closePart();
+      // Pleats take up the whole edge: n of them, each showing w cm, the rest folded under.
+      const pl = p.pl;
+      if (pl && edge.chains.length === 1 && pl.n >= 1 && pl.w > 0 && pl.n * (pl.w + 0.4) <= edge.length) { edge.pleat = { n: pl.n, w: pl.w, fold: edge.length / pl.n - pl.w }; edge.gather = null; }
+      edge.sew = edge.pleat ? pl.n * pl.w : edge.length;
       edgeList.push(edge);
     });
   });
   return { edges: edgeList, chains };
 }
 
-/** The sewing edges of a piece: { id (start point id), ring, name, from, to, poly: [[x,y]...], length, gather, dart? }. */
+/** The sewing edges of a piece: { id (start point id), ring, name, from, to, poly: [[x,y]...], length, sew (length once pleated), gather, pleat?, dart? }. */
 export function edges(piece) { return structure(piece).edges; }
+
+/** The sewing edge that the stretch of outline leaving point i of a ring belongs to, and the indices of its points. */
+export function edgeAt(piece, ring, i) {
+  const es = edges(piece).filter(e => e.ring === ring), n = rings(piece)[ring].length;
+  const walk = e => { const idx = [e.from]; let j = e.from; do { j = (j + 1) % n; idx.push(j); } while (j !== e.to && idx.length <= n); return idx; };
+  const leg = es.find(e => e.dart && e.from === i);
+  if (leg) return { edge: leg, idx: [leg.from, leg.to] };
+  for (const e of es) { if (e.dart) continue; const idx = walk(e); if (idx.slice(0, -1).includes(i)) return { edge: e, idx: e.from === e.to ? idx.slice(0, -1) : idx }; }
+  return null;
+}
 
 export function edgeById(piece, id) { return edges(piece).find(e => e.id === id); }
 
@@ -116,6 +131,47 @@ function resample(poly, n) {
   return out;
 }
 
+/** The point of a polyline at a distance along it, and the direction it runs there: [x, y, dx, dy]. */
+export function alongPoly(poly, arc) {
+  for (let i = 1; i < poly.length; i++) {
+    const ex = poly[i][0] - poly[i - 1][0], ey = poly[i][1] - poly[i - 1][1], l = Math.hypot(ex, ey);
+    if (arc <= l || i === poly.length - 1) { const t = l ? Math.max(0, Math.min(1, arc / l)) : 0; return [poly[i - 1][0] + ex * t, poly[i - 1][1] + ey * t, l ? ex / l : 1, l ? ey / l : 0]; }
+    arc -= l;
+  }
+  return [poly[0][0], poly[0][1], 1, 0];
+}
+
+/**
+ * Where the mesh points of a pleated edge go, and which of them are sewn to each other.
+ * Each pleat is a stretch of w cm that shows, then a fold of fabric laid back under it (knife pleats,
+ * all lying the same way). Returns, per point along the edge: `arcs` (distance along the flat edge)
+ * and `s` (place along the finished, pleated edge; one more entry for the far end), plus `joins`
+ * (pairs of indices that end up at the same place) and `proud` (the points inside the folds).
+ */
+export function pleatLayout(L, n, w, h) {
+  const P = L / n, u = P - w, c = Math.max(1, Math.round(u / 2 / h)), d = u / 2 / c;
+  const arcs = [], s = [], joins = [], proud = [], creases = [];
+  for (let k = 0; k < n; k++) {
+    const base = k * P, at = new Map(); // steps back from the fold -> the point of the showing part there
+    at.set(Math.round(w / d), Math.abs(Math.round(w / d) * d - w) < 1e-6 ? arcs.length : -1);
+    arcs.push(base); s.push(k * w);
+    for (let j = Math.floor(w / d + 1e-6); j >= 0; j--) {
+      const off = w - j * d;
+      if (j && off < d * 0.35) continue;
+      at.set(j, arcs.length); arcs.push(base + off); s.push(k * w + off);
+    }
+    const start = at.get(0), first = arcs.length;
+    for (let i = 1; i < 2 * c; i++) { arcs.push(base + w + i * d); s.push((k + 1) * w - Math.min(i, 2 * c - i) * d); proud.push(arcs.length - 1); }
+    joins.push([start, arcs.length]); creases.push(start, first + c - 1);
+    for (let i = 1; i <= c; i++) {
+      if (i < c) joins.push([first + i - 1, first + 2 * c - i - 1]);
+      if (at.get(i) >= 0) joins.push([first + i - 1, at.get(i)]);
+    }
+  }
+  s.push(n * w);
+  return { arcs, s, joins, proud, creases };
+}
+
 function inside(x, y, ring) {
   let c = false;
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
@@ -146,30 +202,56 @@ export function onFabric(piece, x, y) {
 /**
  * Triangulate a piece with roughly `h` cm between vertices.
  * `segs` maps an edge id to a forced number of segments (so two sewn edges match up).
- * Returns { xy, tris, rim: { [edgeId]: vertex ids along the edge }, cords: [vertex ids along each drawstring] }.
+ * Returns { xy, tris, rim: { [edgeId]: vertex ids along the edge }, cords: [vertex ids along each drawstring],
+ *   pleats: [{ edge, s: place of each rim vertex along the pleated edge, pairs: [vertex ids sewn together], proud }] }.
  */
 export function meshPiece(piece, h, segs = {}) {
   const { edges: es, chains } = structure(piece), byId = new Map(es.map(e => [e.id, e]));
   // How many segments each chain gets. An edge split by darts shares its count out between its parts.
+  const lays = new Map();
   for (const e of es) {
+    if (e.pleat) { const lay = pleatLayout(e.length, e.pleat.n, e.pleat.w, h); lays.set(e.id, lay); e.chains[0].arcs = lay.arcs; e.chains[0].n = lay.arcs.length; continue; }
     const N = Math.max(e.chains.length, segs[e.id] || Math.round(e.length / h));
     let left = N;
     e.chains.forEach((c, k) => { const rest = e.chains.length - 1 - k; c.n = rest ? Math.max(1, Math.min(left - rest, Math.round(N * c.length / (e.length || 1)))) : left; left -= c.n; });
   }
   const pts = [], loops = rings(piece).map(() => []), next = [];
   for (const c of chains) {
-    const smp = resample(c.poly, c.n); c.ids = [];
-    for (let k = 0; k < c.n; k++) { c.ids.push(pts.length); loops[c.ring].push(pts.length); pts.push(smp[k]); }
+    const smp = c.arcs ? c.arcs.map(a => alongPoly(c.poly, a)) : resample(c.poly, c.n); c.ids = [];
+    for (let k = 0; k < c.n; k++) { c.ids.push(pts.length); loops[c.ring].push(pts.length); pts.push([smp[k][0], smp[k][1]]); }
   }
   for (const l of loops) l.forEach((v, k) => { next[v] = l[(k + 1) % l.length]; });
   const rim = {};
   for (const e of es) rim[e.id] = e.chains.flatMap(c => [...c.ids, next[c.ids[c.ids.length - 1]]]);
+  const pleats = [];
+  for (const [id, lay] of lays) { const r = rim[id]; pleats.push({ edge: id, s: lay.s, pairs: lay.joins.flatMap(([i, j]) => [r[i], r[j]]), proud: lay.proud.map(i => r[i]) }); }
   const nRim = pts.length, polys = loops.map(l => l.map(v => pts[v]));
   const fabric = (x, y) => polys.every((l, r) => inside(x, y, l) === (r === 0));
   const edgeDist = (x, y) => Math.min(...polys.map(l => distToRing(x, y, l)));
 
   // Drawstrings: a row of vertices along each line, so the cloth can be pulled in along it.
   const cords = [], cordSegs = [];
+  // Pleats: a column of points down each crease, so the cloth has lines to fold along. The creases
+  // run square to the pleated edge, right through the piece.
+  let folding = null;
+  for (const [id, lay] of lays) {
+    const e = byId.get(id), a = e.poly[0], b = e.poly[e.poly.length - 1], cl = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, ux = (b[0] - a[0]) / cl, uy = (b[1] - a[1]) / cl;
+    const mid = alongPoly(e.poly, e.length / 2), sgn = fabric(mid[0] - uy * 0.5, mid[1] + ux * 0.5) ? 1 : -1, nx = -uy * sgn, ny = ux * sgn, step = h * 0.8;
+    for (const i of lay.creases) {
+      const [x, y] = alongPoly(e.poly, lay.arcs[i]);
+      let reach = 0;
+      for (let k = 1; k < 400; k++) { const px = x + nx * k * step, py = y + ny * k * step; if (!fabric(px, py)) break; if (edgeDist(px, py) < h * 0.5) continue; pts.push([px, py]); reach = k * step; }
+      if (reach) cordSegs.push([[x, y], [x + nx * reach, y + ny * reach]]);
+    }
+    // How the piece folds up along this edge: places along the edge direction, and where each lands once pleated.
+    if (!folding) {
+      const at = arc => { const q = alongPoly(e.poly, arc); return (q[0] - a[0]) * ux + (q[1] - a[1]) * uy; };
+      const { n, w, fold } = e.pleat, P = e.length / n, stops = [];
+      for (let k = 0; k < n; k++) stops.push([at(k * P), k * w, 0], [at(k * P + w), (k + 1) * w, 1], [at(k * P + w + fold / 2), (k + 1) * w - fold / 2, 2]);
+      stops.push([at(e.length), n * w, 0]);
+      folding = { a, ux, uy, stops, shift: (stops[stops.length - 1][0] - n * w) / 2 };
+    }
+  }
   for (const cd of piece.cords || []) {
     const [ax, ay] = cd.a, [bx, by] = cd.b, L = Math.hypot(bx - ax, by - ay), n = Math.max(2, Math.round(L / h));
     let chain = [];
@@ -199,7 +281,22 @@ export function meshPiece(piece, h, segs = {}) {
     if (area < h * h * 0.002) continue;
     if (fabric((a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3) && sideOk(ia, ib) && sideOk(ib, ic) && sideOk(ic, ia)) keep.push(ia, ib, ic);
   }
-  return { xy: new Float32Array(flat), tris: new Uint32Array(keep), rim, cords };
+  const out = { xy: new Float32Array(flat), tris: new Uint32Array(keep), rim, cords, pleats };
+  if (folding) {
+    // The piece as it starts out on the body: already folded into its pleats.
+    const { a, ux, uy, stops, shift } = folding, last = stops.length - 1;
+    out.folded = new Float32Array(flat.length); out.layer = new Uint8Array(pts.length);
+    pts.forEach((p, i) => {
+      const t = (p[0] - a[0]) * ux + (p[1] - a[1]) * uy;
+      let s, layer = 0;
+      if (t <= stops[0][0]) s = t - stops[0][0];
+      else if (t >= stops[last][0]) s = stops[last][1] + t - stops[last][0];
+      else { let j = 0; while (stops[j + 1][0] < t) j++; const A = stops[j], B = stops[j + 1]; s = A[1] + (B[1] - A[1]) * (t - A[0]) / (B[0] - A[0] || 1); layer = A[2]; }
+      const move = s + stops[0][0] + shift - t;
+      out.folded[i * 2] = p[0] + ux * move; out.folded[i * 2 + 1] = p[1] + uy * move; out.layer[i] = layer;
+    });
+  }
+  return out;
 }
 
 // ---------- starter pieces, drafted from the current body's measurements ----------

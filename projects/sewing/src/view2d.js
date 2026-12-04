@@ -1,8 +1,9 @@
 // The 2D side: pattern pieces laid flat on a cutting-mat grid (10 cm squares).
 // Pan with one finger on the mat, pinch to zoom. What a tap or drag on a piece
-// does depends on the tool: Move, Shape (edit points) or Sew (join edges).
+// does depends on the tool: Move, Shape (edit points and edges, cut, glue), Sew
+// (join edges), or drawing a new piece corner by corner.
 
-import { bounds, edges, pathData, rings, seamSides } from './pattern.js';
+import { alongPoly, bounds, edgeAt, edges, onFabric, pathData, rings, seamSides } from './pattern.js';
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -35,6 +36,7 @@ export function createView2D(app, svg) {
 
     const seamOf = new Map(); // "pieceId:edgeId" -> { seam, n }
     g.seams.forEach((s, i) => { for (const e of seamSides(s).flat()) seamOf.set(`${e.p}:${e.e}`, { seam: s, n: i + 1 }); });
+    const picking = app.tool === 'sew' || app.mode === 'glue';
     const order = g.pieces.slice().sort((a, b) => (a.id === app.sel.piece) - (b.id === app.sel.piece));
     for (const p of order) {
       const sel = p.id === app.sel.piece, es = edges(p), b = bounds(p);
@@ -57,22 +59,38 @@ export function createView2D(app, svg) {
           h += `<path class="gather" d="${d}" stroke-width="${px(9)}" stroke-dasharray="${px(2)} ${px(5)}"/>`;
           if (k > 2.4) h += `<text class="label sub gather-t" x="${f(q[0])}" y="${f(q[1])}" font-size="${px(10)}">${Math.round(pull * 100)}%</text>`;
         }
+        if (e.pleat || (sel && app.tool === 'edit' && !e.dart && !app.mode)) {
+          // which way is into the fabric, seen from the middle of this edge
+          const m = alongPoly(e.poly, e.length / 2), into = onFabric(p, m[0] - m[3] * 0.4, m[1] + m[2] * 0.4) ? 1 : -1;
+          if (e.pleat) {
+            const { n, w, fold } = e.pleat, P = e.length / n, len = Math.min(3.5, Math.max(1.2, w));
+            let ticks = '';
+            for (let j = 0; j < n; j++) for (const [arc, part] of [[j * P + w, 1], [j * P + w + fold, 0.55]]) {
+              const q = alongPoly(e.poly, Math.min(arc, e.length));
+              ticks += `M${f(q[0])} ${f(q[1])}l${f(-q[3] * into * len * part)} ${f(q[2] * into * len * part)}`;
+            }
+            h += `<path class="pleat" d="${ticks}" stroke-width="${px(1.5)}"/>`;
+            if (k > 2.4) h += `<text class="label sub gather-t" x="${f(m[0] - m[3] * into * (len + px(9)))}" y="${f(m[1] + m[2] * into * (len + px(9)))}" font-size="${px(10)}">${n} ${n === 1 ? 'pleat' : 'pleats'}, ${esc(app.fmt(e.sew))}</text>`;
+          }
+          if (sel && app.tool === 'edit' && !e.dart && !app.mode && e.length * k > 34) h += `<text class="label len" x="${f(m[0] + m[3] * into * px(13))}" y="${f(m[1] - m[2] * into * px(13))}" font-size="${px(10.5)}">${esc(app.fmt(e.length))}</text>`;
+        }
         if (pend) h += `<path class="pending" d="${d}" stroke-width="${px(6)}"/>`;
-        if (app.tool === 'sew' || app.tool === 'glue') h += `<path class="hit" d="${d}" stroke-width="${px(30)}" data-h="edge" data-piece="${p.id}" data-edge="${e.id}"/>`;
+        if (picking) h += `<path class="hit" d="${d}" stroke-width="${px(30)}" data-h="edge" data-piece="${p.id}" data-edge="${e.id}"/>`;
       }
-      if (app.tool === 'sew' || app.tool === 'glue') for (const e of es) h += `<circle class="corner" cx="${f(e.poly[0][0])}" cy="${f(e.poly[0][1])}" r="${px(3.5)}"/>`;
+      if (picking) for (const e of es) h += `<circle class="corner" cx="${f(e.poly[0][0])}" cy="${f(e.poly[0][1])}" r="${px(3.5)}"/>`;
       (p.cords || []).forEach((c, ci) => {
         const on = sel && app.sel.cord === ci;
         h += `<line class="cord${on ? ' on' : ''}" x1="${f(c.a[0])}" y1="${f(c.a[1])}" x2="${f(c.b[0])}" y2="${f(c.b[1])}" stroke-width="${px(on ? 3 : 2)}" stroke-dasharray="${px(7)} ${px(5)}"/>`;
         if (k > 2.4) h += `<text class="label sub gather-t" x="${f(c.a[0] + (c.b[0] - c.a[0]) * 0.5)}" y="${f(c.a[1] + (c.b[1] - c.a[1]) * 0.5 - px(22))}" font-size="${px(10)}">drawstring ${c.pull < 1 ? Math.round(c.pull * 100) + '%' : 'loose'}</text>`;
-        if (app.tool === 'edit' && sel) {
+        if (app.tool === 'edit' && sel && !app.mode) {
           h += `<line class="hit" x1="${f(c.a[0])}" y1="${f(c.a[1])}" x2="${f(c.b[0])}" y2="${f(c.b[1])}" stroke-width="${px(26)}" data-h="cord" data-piece="${p.id}" data-i="${ci}"/>`;
           [c.a, c.b].forEach((q, end) => {
             h += `<circle class="ctl" cx="${f(q[0])}" cy="${f(q[1])}" r="${px(7)}" stroke-width="${px(1.5)}"/><circle class="hit-fill" cx="${f(q[0])}" cy="${f(q[1])}" r="${px(22)}" data-h="cordend" data-piece="${p.id}" data-i="${ci}" data-end="${end}"/>`;
           });
         }
       });
-      if (app.tool === 'edit' && sel) rings(p).forEach((pts, r) => {
+      if (app.tool === 'edit' && sel && app.mode === 'cut') for (const q of app.cutPts || []) h += `<circle class="cutmark" cx="${f(q[0] - p.pos.x)}" cy="${f(q[1] - p.pos.y)}" r="${px(7)}" stroke-width="${px(2)}"/>`;
+      if (app.tool === 'edit' && sel && !app.mode) rings(p).forEach((pts, r) => {
         const n = pts.length, cur = (app.sel.ring || 0) === r;
         pts.forEach((a, i) => {
           const on = cur && app.sel.seg === i, d = pathData(p, i, (i + 1) % n, r);
@@ -101,6 +119,14 @@ export function createView2D(app, svg) {
       });
       h += '</g>';
     }
+    if (app.tool === 'draw' && app.draft) {
+      const d = app.draft;
+      if (d.length > 1) h += `<path class="draft" d="M${d.map(q => `${f(q[0])} ${f(q[1])}`).join('L')}" stroke-width="${px(2)}"/>`;
+      d.forEach((q, i) => {
+        if (i && k > 1.6) { const o = d[i - 1]; h += `<text class="label len" x="${f((q[0] + o[0]) / 2)}" y="${f((q[1] + o[1]) / 2 - px(10))}" font-size="${px(10.5)}">${esc(app.fmt(Math.hypot(q[0] - o[0], q[1] - o[1])))}</text>`; }
+        h += `<circle class="pt${i ? '' : ' on'}" cx="${f(q[0])}" cy="${f(q[1])}" r="${px(i ? 6 : 9)}" stroke-width="${px(1.5)}"/>`;
+      });
+    }
     if (cutLine) h += `<line class="cutline" x1="${f(cutLine[0][0])}" y1="${f(cutLine[0][1])}" x2="${f(cutLine[1][0])}" y2="${f(cutLine[1][1])}" stroke-width="${px(2.5)}" stroke-dasharray="${px(8)} ${px(5)}"/>`;
     svg.innerHTML = h;
   }
@@ -122,7 +148,8 @@ export function createView2D(app, svg) {
     if (pointers.size > 2) return;
     const t = e.target.closest('[data-h]'), w = toWorld(e);
     drag = { kind: 'pan', sx: e.clientX, sy: e.clientY, wx: w[0], wy: w[1], vx: view.x, vy: view.y, moved: false, target: t ? { ...t.dataset } : null };
-    if (app.tool === 'cut') { drag.kind = 'cut'; return; }
+    if (app.tool === 'draw') return;
+    if (app.mode === 'cut') { drag.kind = 'cut'; return; }
     if (!t) return;
     const d = t.dataset, piece = app.piece(d.piece);
     if (!piece) return;
@@ -136,7 +163,13 @@ export function createView2D(app, svg) {
       drag.kind = 'cordend'; drag.piece = piece; drag.q = +d.end ? c.b : c.a; drag.orig = drag.q.slice();
       app.sel.cord = +d.i; app.sel.pt = app.sel.seg = null; app.touch();
     } else if (d.h === 'cord') { drag.kind = 'tap'; }
-    else if (d.h === 'seg' || d.h === 'edge') { drag.kind = 'tap'; }
+    else if (d.h === 'seg') {
+      // Dragging an edge moves all of it: every point from one corner to the next.
+      const hit = edgeAt(piece, +d.r, +d.i);
+      if (!hit) { drag.kind = 'tap'; return; }
+      drag.kind = 'edge'; drag.piece = piece; drag.pts = rings(piece)[+d.r]; drag.orig = JSON.stringify(drag.pts); drag.idx = hit.idx; drag.name = hit.edge.name;
+    }
+    else if (d.h === 'edge') { drag.kind = 'tap'; }
   });
 
   svg.addEventListener('pointermove', e => {
@@ -167,6 +200,20 @@ export function createView2D(app, svg) {
       drag.piece.pos.x = Math.round((drag.px + dx) * 2) / 2; drag.piece.pos.y = Math.round((drag.py + dy) * 2) / 2;
     } else if (drag.kind === 'cordend') {
       drag.q[0] = Math.round((drag.orig[0] + dx) * 4) / 4; drag.q[1] = Math.round((drag.orig[1] + dy) * 4) / 4;
+    } else if (drag.kind === 'edge') {
+      // Small sideways wobbles are ignored, so an edge can be moved straight up, down or across.
+      const o = JSON.parse(drag.orig), pts = drag.pts, n = pts.length, moved = new Set(drag.idx);
+      const sx = Math.abs(dxp) < 12 ? 0 : Math.round(dx * 4) / 4, sy = Math.abs(dyp) < 12 ? 0 : Math.round(dy * 4) / 4;
+      if (app.sel.piece !== drag.piece.id) app.sel.piece = drag.piece.id;
+      pts.forEach((q, j) => {
+        const me = moved.has(j), next = moved.has((j + 1) % n);
+        if (me) { q.x = o[j].x + sx; q.y = o[j].y + sy; }
+        if (!o[j].c) return;
+        // handles travel with the end they belong to
+        o[j].c.forEach((v, c) => { const mine = o[j].c.length === 2 ? me && next : c < 2 ? me : next; q.c[c] = v + (mine ? (c % 2 ? sy : sx) : 0); });
+      });
+      const how = [sy ? `${app.fmt(Math.abs(sy))} ${sy > 0 ? 'down' : 'up'}` : '', sx ? `${app.fmt(Math.abs(sx))} ${sx > 0 ? 'right' : 'left'}` : ''].filter(Boolean).join(', ');
+      app.note = how ? `Moving ${drag.name}: ${how}.` : '';
     } else {
       const o = JSON.parse(drag.orig), pts = drag.pts, n = pts.length, sx = Math.round(dx * 4) / 4, sy = Math.round(dy * 4) / 4;
       if (drag.kind === 'pt') {
@@ -186,12 +233,14 @@ export function createView2D(app, svg) {
     if (pinch) { if (pointers.size < 2) pinch = null; drag = null; return; }
     const d = drag; drag = null;
     if (!d) return;
-    if (d.kind === 'cut') { const line = cutLine; cutLine = null; if (line && Math.hypot(line[1][0] - line[0][0], line[1][1] - line[0][1]) > 1) app.cutAlong(line[0], line[1]); else render(); return; }
-    if (d.changed) { app.commit(); return; }
+    if (d.kind === 'cut' && cutLine) { const line = cutLine; cutLine = null; if (Math.hypot(line[1][0] - line[0][0], line[1][1] - line[0][1]) > 1) app.cutAlong(line[0], line[1]); else render(); return; }
+    if (d.changed) { app.note = ''; app.commit(); return; }
     if (d.moved) return;
     // a tap
     const t = d.target || {};
-    if (app.tool === 'sew' || app.tool === 'glue') {
+    if (app.tool === 'draw') return app.draftTap(d.wx, d.wy, 18 / view.k);
+    if (app.mode === 'cut') return app.cutTap(d.wx, d.wy, 34 / view.k);
+    if (app.tool === 'sew' || app.mode === 'glue') {
       // Fat touch targets overlap near corners, so pick the edge that is really closest to the finger.
       let best = null, bd = 24 / view.k;
       for (const p of app.doc.garment.pieces) for (const ed of edges(p)) {
@@ -201,12 +250,14 @@ export function createView2D(app, svg) {
           if (dist < bd) { bd = dist; best = [p.id, ed.id]; }
         }
       }
-      if (best) (app.tool === 'glue' ? app.glueEdge : app.tapEdge)(best[0], best[1]);
+      if (best) (app.mode === 'glue' ? app.glueEdge : app.tapEdge)(best[0], best[1]);
+      else if (app.mode === 'glue') app.toast('Tap an edge of another piece to glue it on.');
       else { app.pendingEdge = null; app.select(t.h === 'piece' ? t.piece : null); }
     }
     else if (t.h === 'seg') { app.sel.piece = t.piece; app.sel.seg = +t.i; app.sel.ring = +t.r; app.sel.pt = app.sel.cord = null; app.sel.tapAt = [d.wx, d.wy]; app.touch(); }
     else if (t.h === 'cord') { app.sel.piece = t.piece; app.sel.cord = +t.i; app.sel.pt = app.sel.seg = null; app.touch(); }
     else if (t.h === 'piece') { app.sel.pt = app.sel.seg = app.sel.cord = null; app.sel.tapAt = [d.wx, d.wy]; app.select(t.piece); }
+    else if (t.h === 'pt' || t.h === 'ctl' || t.h === 'cordend') app.touch();
     else app.select(null);
   };
   svg.addEventListener('pointerup', up);

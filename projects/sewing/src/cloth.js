@@ -31,7 +31,7 @@ export function placer(piece, body, placement = piece.placement) {
 export function assemble(garment, body, h = 2.2, cache = null) {
   const placed = garment.pieces.filter(p => p.placement);
   const byId = new Map(placed.map(p => [p.id, p]));
-  const lens = new Map(placed.map(p => [p.id, Object.fromEntries(edges(p).map(e => [e.id, e.length]))]));
+  const lens = new Map(placed.map(p => [p.id, Object.fromEntries(edges(p).map(e => [e.id, e.sew]))]));
   // A side of a seam may be several edges in a row; the ones whose piece is on the body take part.
   const live = garment.seams.map(sm => ({ sm, sides: seamSides(sm).map(sd => sd.filter(e => byId.has(e.p) && lens.get(e.p)[e.e] !== undefined)) })).filter(x => x.sides[0].length && x.sides[1].length);
   // Both sides of a seam get about the same number of segments, shared out along each side by length.
@@ -41,7 +41,7 @@ export function assemble(garment, body, h = 2.2, cache = null) {
     sides.forEach((sd, k) => { for (const e of sd) { const sg = segs.get(e.p); sg[e.e] = Math.max(sg[e.e] || 0, 2, Math.round(lens.get(e.p)[e.e] / (L[k] || 1) * most / h)); } });
   }
 
-  const parts = [], stretch = [], bend = [], ties = [], rows = [];
+  const parts = [], stretch = [], bend = [], ties = [], rows = [], folds = [];
   let count = 0;
   for (const piece of placed) {
     const key = JSON.stringify([piece.pts, piece.cuts, (piece.cords || []).map(c => [c.a, c.b]), segs.get(piece.id), h]);
@@ -53,7 +53,13 @@ export function assemble(garment, body, h = 2.2, cache = null) {
   const pos = new Float32Array(count * 3), tmp = [0, 0, 0];
   for (const part of parts) {
     const piece = byId.get(part.id), map = placer(piece, body), { xy, tris } = part.mesh, s = part.start;
-    for (let i = 0; i < part.n; i++) { map(xy[i * 2], xy[i * 2 + 1], tmp); pos.set(tmp, (s + i) * 3); }
+    const from = part.mesh.folded || xy, layer = part.mesh.layer;
+    for (let i = 0; i < part.n; i++) {
+      map(from[i * 2], from[i * 2 + 1], tmp);
+      // the layers of a pleat start a little apart, the fold standing out from the body
+      if (layer && layer[i]) { const r = Math.hypot(tmp[0], tmp[2]) || 1, k = (layer[i] === 1 ? 0.9 : 0.45) / r; tmp[0] += tmp[0] * k; tmp[2] += tmp[2] * k; }
+      pos.set(tmp, (s + i) * 3);
+    }
     // Flat rest lengths come from the 2D pattern, not from the wrapped position.
     const d = (a, b) => Math.hypot(xy[a * 2] - xy[b * 2], xy[a * 2 + 1] - xy[b * 2 + 1]);
     const seen = new Map(), at = new Map();
@@ -82,25 +88,32 @@ export function assemble(garment, body, h = 2.2, cache = null) {
       for (let k = 1; k < ids.length; k++) run.push(run[k - 1] + d(ids[k - 1], ids[k]));
       for (const gap of [2, 3]) for (let k = gap; k < ids.length; k++) if (ids[k] !== ids[k - gap]) ties.push(s + ids[k - gap], s + ids[k], (run[k] - run[k - gap]) * ratio);
     };
-    for (const e of edges(piece)) if (e.gather && part.mesh.rim[e.id]) { part.pull(part.mesh.rim[e.id], e.gather); part.cord(part.mesh.rim[e.id], e.gather); }
+    for (const pl of part.mesh.pleats) folds.push({ id: `pleat-${piece.id}-${pl.edge}`, color: '#3a3a3a', pairs: pl.pairs.map(i => s + i), rev: false });
+    part.fin = new Map(part.mesh.pleats.map(pl => [pl.edge, pl.s]));
+    for (const e of edges(piece)) if (e.gather && !e.pleat && part.mesh.rim[e.id]) { part.pull(part.mesh.rim[e.id], e.gather); part.cord(part.mesh.rim[e.id], e.gather); }
     (piece.cords || []).forEach((c, k) => { if (c.pull > 0 && c.pull < 1 && part.mesh.cords[k]) part.cord(part.mesh.cords[k], c.pull); });
   }
 
   const seamPairs = [], seams = [];
   const partOf = new Map(parts.map(p => [p.id, p]));
   const dist = (i, j) => Math.hypot(pos[i * 3] - pos[j * 3], pos[i * 3 + 1] - pos[j * 3 + 1], pos[i * 3 + 2] - pos[j * 3 + 2]);
-  const flip = c => { c.ids.reverse(); c.loc.reverse(); };
+  for (const f of folds) { seamPairs.push(...f.pairs); seams.push(f); }
+  const flip = c => { c.ids.reverse(); c.loc.reverse(); const end = c.s[c.s.length - 1]; c.s = c.s.map(v => end - v).reverse(); };
+  // A stretch of rim: its vertices, and how far along the finished edge each one is (pleats fold some of it away).
+  const strip = e => {
+    const part = partOf.get(e.p), r = part.mesh.rim[e.e]; if (!r) return null;
+    const xy = part.mesh.xy; let L = 0;
+    const sAt = part.fin.get(e.e) || r.map((v, k) => (k ? L += Math.hypot(xy[v * 2] - xy[r[k - 1] * 2], xy[v * 2 + 1] - xy[r[k - 1] * 2 + 1]) : 0));
+    return { part, loc: r.slice(), ids: r.map(i => part.start + i), s: sAt.slice(), pleated: part.fin.has(e.e) };
+  };
   // Join a row of edges into one line of vertices, each with its place (0 to 1) along the line, measured on the flat pattern.
   const line = chain => {
     const ids = [], t = []; let L = 0;
-    for (const c of chain) {
-      const xy = c.part.mesh.xy;
-      c.loc.forEach((v, k) => { if (k) L += Math.hypot(xy[v * 2] - xy[c.loc[k - 1] * 2], xy[v * 2 + 1] - xy[c.loc[k - 1] * 2 + 1]); ids.push(c.ids[k]); t.push(L); });
-    }
+    for (const c of chain) { c.s.forEach((v, k) => { ids.push(c.ids[k]); t.push(L + v); }); L += c.s[c.s.length - 1]; }
     return { ids, t: t.map(v => v / (L || 1)) };
   };
   for (const { sm, sides } of live) {
-    const [ca, cb] = sides.map(sd => sd.map(e => { const part = partOf.get(e.p), r = part.mesh.rim[e.e]; return r && { part, loc: r.slice(), ids: r.map(i => part.start + i) }; }).filter(Boolean));
+    const [ca, cb] = sides.map(sd => sd.map(strip).filter(Boolean));
     if (!ca.length || !cb.length) continue;
     // Side A keeps the order its edges were added in; each one turns so it carries on from the one before.
     for (let k = 1; k < ca.length; k++) { const end = ca[k - 1].ids[ca[k - 1].ids.length - 1], c = ca[k]; if (dist(end, c.ids[c.ids.length - 1]) < dist(end, c.ids[0])) flip(c); }
@@ -124,7 +137,7 @@ export function assemble(garment, body, h = 2.2, cache = null) {
     // Every vertex on each side is stitched to the vertex opposite it.
     A.ids.forEach((i, k) => join(i, B.ids[nearest(tb, A.t[k])]));
     B.ids.forEach((j, k) => join(A.ids[nearest(A.t, tb[k])], j));
-    if (sm.g > 0 && sm.g < 1) for (const c of [...ca, ...cb]) { c.part.pull(c.loc, sm.g); c.part.cord(c.loc, sm.g); }
+    if (sm.g > 0 && sm.g < 1) for (const c of [...ca, ...cb]) if (!c.pleated) { c.part.pull(c.loc, sm.g); c.part.cord(c.loc, sm.g); }
     seams.push({ id: sm.id, color: sm.color, pairs, rev });
   }
   return { count, pos, parts, stretch: new Float32Array(stretch), bend: new Float32Array(bend), ties: new Float32Array(ties), rows, seamPairs: new Uint32Array(seamPairs), seams };

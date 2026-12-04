@@ -20,7 +20,7 @@ npx http-server ..   # then open /sewing/
 | `src/pattern.js` | Piece outlines, sewing edges, triangulation, and the starter pieces (drafted from the current body). |
 | `src/cloth.js` | Turns placed pieces and seams into a particle mesh and drapes it (position-based dynamics with small substeps). |
 | `src/view2d.js` | The pattern table: Move, Shape and Sew tools. |
-| `src/view3d.js` | The body view: snap points, placement preview, nudging, tugging the fabric. |
+| `src/view3d.js` | The body view: placed pieces, nudging, tugging the fabric. |
 | `src/svgimport.js` | Reads closed shapes out of an SVG file. |
 | `src/store.js` | Saved bodies and garments: this browser, plus Supabase when configured. |
 | `src/telemetry.js` | Sends caught errors to PostHog. |
@@ -38,26 +38,37 @@ npx http-server ..   # then open /sewing/
 
 Without Supabase, saved items live in this browser on this device only.
 
-## Darts, pleats, gathers and poses
+## Drafting: the Shape tool
 
-- **Dart or pleat on an edge**: Shape tool, tap a straight edge, then **Add dart** or
-  **Add pleat**. The edge can still be sewn as one edge; the dart closes itself.
-- **Diamond dart**: Shape tool, tap a piece, then **Add diamond dart**. In an SVG,
-  any closed shape drawn inside a piece is imported as a cut-out; cut-outs with two
-  or four corners are sewn closed as darts straight away.
-- **Cut**: Cut tool, drag a line right across a piece. It becomes two pieces; seams stay
-  on both halves, and a sewn edge that was cut in two stays sewn as two edges in a row.
-- **Glue**: Glue tool, tap a straight edge, then a straight edge of another piece. The
-  second piece moves over and the two become one. Edges of different length leave a step.
-- **Linked mirror**: Move tool, select a piece, **Linked mirror**. Reshaping either piece
-  (points, darts, drawstrings) changes the other. **Unlink mirror** separates them.
+Tap a piece in the Shape tool; everything that changes a piece is there.
+
+- **Move an edge**: drag an edge and all of it moves (lengthen a hem, widen a side).
+  Small sideways wobbles are ignored, so it moves straight. Edge lengths are shown.
+- **Pleats**: tap an edge, **Pleats…**. Give the number of pleats or the size of one; the
+  other follows, and the whole edge is pleated (knife pleats). The piece goes on the body
+  already folded, and the edge sews at its pleated length.
+- **Drawstring**: tap an edge, **Drawstring…**, and say how far it pulls the edge in
+  (a length or a percentage). **Drawstring across** puts one through the middle of a piece.
+- **Cut**: tap the piece, **Cut**, then tap the outline where the cut starts and where it
+  ends. It becomes two pieces; seams stay on both halves.
+- **Glue**: tap a straight edge, **Glue to…**, then tap a straight edge of another piece.
+  That piece moves over and the two become one.
+- **Mirror**: tap the piece, **Mirror**. Reshaping either piece changes the other.
+  **Unlink mirror** separates them.
+- **Darts**: tap a straight edge, **Add dart**. **Diamond dart** adds one inside the piece.
+  In an SVG, a closed shape drawn inside a piece is imported as a cut-out; cut-outs with
+  two or four corners are sewn closed as darts straight away.
+- **New pieces**: **+ Piece** has **Draw a piece** (tap each corner, tap the first again to
+  close), **Rectangle…** by size, starter blocks drafted from the body, and SVG import.
+
+## Sewing, placing and poses
+
+- **Put on body**: select a piece and pick the place from the menu (in the piece's action
+  bar, or under the body).
 - **Several pieces on one side of a seam**: Sew tool, tap the seam, **Add another edge**,
-  then tap the edge. It joins the shorter side, end to end with the edges already there
-  (one bodice waist to two skirt panels, for example).
-- **Gathers**: Sew tool, tap an edge or a seam and pick **Pull in to** 85, 70, 55 or 40%.
-  Sewing a long edge to a shorter one also gathers the long one.
-- **Drawstring**: Shape tool, tap a piece, then **Add drawstring**. Drag the ends of
-  the line, and pick how far it pulls in. Put one on each piece it should run through.
+  then tap the edge. It joins the shorter side, end to end with the edges already there.
+- **Gathered seam**: Sew tool, tap a seam and pick **Pull in to**. Sewing a long edge to
+  a shorter one also gathers the long one.
 - **Pose**: Standing, T-pose, Arms up or Sitting (on a flat stool with no back), from
   the Pose button above the body. Changing pose starts the drape again.
 

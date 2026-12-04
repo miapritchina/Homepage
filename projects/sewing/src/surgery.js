@@ -90,6 +90,7 @@ export function cutPiece(g, piece, p, q) {
   // The edge each crossing lies on: its starting corner carries the edge's name and its seams.
   const cornerOf = i => { let j = i, k = 0; while ((ring[j].smooth || ring[j].dart) && k++ < n) j = (j - 1 + n) % n; return ring[j]; };
   const [h1, h2] = hits, s1 = cornerOf(h1.i), s2 = cornerOf(h2.i);
+  delete s1.pl; delete s2.pl; // an edge that is cut in two loses its pleats: set them again on each half
   let X1, X2;
   if (h1.i === h2.i) { X2 = insertAt(src, ring, h1.i, h2.t); X1 = insertAt(src, ring, h1.i, h1.t / h2.t); }
   else { X2 = insertAt(src, ring, h2.i, h2.t); X1 = insertAt(src, ring, h1.i, h1.t); }
