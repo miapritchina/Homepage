@@ -317,6 +317,13 @@ function render() {
 
 function bar(el, html) { if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; } el.hidden = !html; }
 
+const HINT_ICONS = {
+  cut: '<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8.5 7.6 21 19M8.5 16.4 21 5"/>',
+  sew: '<path d="M3 21 15.500 8.500"/><ellipse cx="17.600" cy="6.400" rx="3" ry="1.300" transform="rotate(-45 17.600 6.400)"/><path d="M17.600 6.400c4.500 2.500 4 8-.5 9.500s-5 2.500-4 5.100"/>',
+  glue: '<g transform="rotate(35 12 12)"><path d="M8 12.500h8V21a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1zM7 10h10v2.500H7zM9.500 10V5a2.500 2.500 0 0 1 5 0v5"/></g>',
+  draw: '<path d="M4 20l1-4.500L16 4.500l3.500 3.500L8.500 19zM13.500 7l3.500 3.500"/>',
+  'dart-move': '<path d="M4 20 12 4l8 16"/><path d="M9 20a3.500 3.500 0 0 1 6 0"/>',
+};
 function renderChrome() {
   const g = app.doc.garment, piece = app.piece(app.sel.piece), running = view3d.running;
   $('garment-name').textContent = g.name; $('body-name').textContent = app.doc.mannequin.name;
@@ -401,7 +408,12 @@ function renderChrome() {
   }
   // only steps in progress and figures are shown; the standing tips would sit on top of the work
   const quiet = !app.mode && app.tool !== 'draw' && !app.pendingEdge && !app.joinSeam && g.pieces.length && !/\d/.test(hint);
-  $('hint2d').textContent = app.note || (quiet ? '' : hint);
+  // a step in progress shows as an icon (tap it for the words); figures stay as text
+  const step = app.tool === 'draw' ? 'draw' : app.mode === 'spread' ? 'cut' : app.mode || (app.pendingEdge || app.joinSeam ? 'sew' : null);
+  const h2 = $('hint2d'), ico = !app.note && step && HINT_ICONS[step];
+  h2.classList.toggle('ico', !!ico);
+  if (ico) { h2.innerHTML = `<button aria-label="${esc(hint)}"><svg viewBox="0 0 24 24">${ico}</svg></button>`; h2.dataset.text = hint; }
+  else h2.textContent = app.note || (quiet ? '' : hint);
   bar($('actions2d'), acts);
 
   // 3D hints and actions
@@ -917,6 +929,7 @@ async function accountClick(b) {
 // ---------- add pieces ----------
 
 const menu = $('menu');
+$('hint2d').addEventListener('click', e => { if (e.currentTarget.dataset.text && e.target.closest('button')) toast(e.currentTarget.dataset.text); });
 menu.addEventListener('toggle', e => document.body.classList.toggle('menu-open', e.newState === 'open'));
 $('add-piece').addEventListener('click', e => openMenu(e.currentTarget, `<button data-starter="draw">Draw a piece</button><button data-starter="rect">Rectangle…</button><hr>${Object.entries(STARTERS).map(([k, s]) => `<button data-starter="${k}">${s.label}</button>`).join('')}<hr><button data-starter="svg">Import SVG file…</button><button data-starter="example">Load example dress</button>`));
 $('pose').addEventListener('click', e => openMenu(e.currentTarget, Object.entries(POSES).map(([k, p]) => `<button data-pose="${k}"${k === app.doc.pose ? ' aria-current="true"' : ''}>${p.label}</button>`).join('')));

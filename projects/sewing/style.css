@@ -101,6 +101,9 @@ body[data-drawer]:not([data-drawer=""]) .split { margin-right: min(360px, 92vw);
   background: color-mix(in srgb, var(--paper) 86%, transparent);
 }
 .hint:empty { display: none; }
+.hint.ico { padding: 0; background: none; pointer-events: auto; }
+.hint.ico button { display: grid; place-items: center; width: var(--tap); height: var(--tap); border: 1px solid var(--seal); border-radius: 50%; background: var(--card); color: var(--seal); }
+.hint.ico svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .actions {
   z-index: 3; position: absolute; left: 10px; right: 10px; bottom: max(12px, env(safe-area-inset-bottom)); display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: center;
   padding: 6px; background: color-mix(in srgb, var(--card) 94%, transparent); border: 1px solid var(--rule-strong); border-radius: 12px;
