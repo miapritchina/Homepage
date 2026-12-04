@@ -46,7 +46,7 @@ and blending, flow through, cut and spread, pivot.
 
 | In the book | In Calico |
 |---|---|
-| Adding a seam line | **Cut**: tap the outline where the seam line starts and where it ends. |
+| Adding a seam line | **Cut**: tap the outline where the seam line starts and where it ends. Drag either mark to adjust, then press **Cut**. |
 | Removing a seam line | Tap a straight edge, **Glue to…**, tap the edge of the other piece. |
 | Moving dart value (pivot) | Tap a dart point, **Move dart value**, tap the outline where it should open. |
 | Increasing or decreasing volume, evenly | **Cut and spread**, mark the slash line, choose *Evenly along the line*. |

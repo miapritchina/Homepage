@@ -89,6 +89,7 @@ export function createView2D(app, svg) {
           });
         }
       });
+      if (app.tool === 'edit' && sel && slashing && app.cutPts?.length > 1) { const [a, b] = app.cutPts; h += `<line class="cutline" x1="${f(a[0] - p.pos.x)}" y1="${f(a[1] - p.pos.y)}" x2="${f(b[0] - p.pos.x)}" y2="${f(b[1] - p.pos.y)}" stroke-width="${px(2.5)}" stroke-dasharray="${px(8)} ${px(5)}"/>`; }
       if (app.tool === 'edit' && sel && slashing) for (const q of app.cutPts || []) h += `<circle class="cutmark" cx="${f(q[0] - p.pos.x)}" cy="${f(q[1] - p.pos.y)}" r="${px(7)}" stroke-width="${px(2)}"/>`;
       if (app.tool === 'edit' && sel && !app.mode) rings(p).forEach((pts, r) => {
         const n = pts.length, cur = (app.sel.ring || 0) === r;
@@ -149,7 +150,11 @@ export function createView2D(app, svg) {
     const t = e.target.closest('[data-h]'), w = toWorld(e);
     drag = { kind: 'pan', sx: e.clientX, sy: e.clientY, wx: w[0], wy: w[1], vx: view.x, vy: view.y, moved: false, target: t ? { ...t.dataset } : null };
     if (app.tool === 'draw') return;
-    if (app.mode === 'cut' || app.mode === 'spread') { drag.kind = 'cut'; return; }
+    if (app.mode === 'cut' || app.mode === 'spread') {
+      drag.kind = 'cut';
+      (app.cutPts || []).forEach((q, i) => { const dd = Math.hypot(q[0] - w[0], q[1] - w[1]); if (dd < 30 / view.k && !(dd > drag.md)) { drag.kind = 'cutmark'; drag.i = i; drag.md = dd; } });
+      return;
+    }
     if (app.mode === 'dart-move') return;
     if (!t) return;
     const d = t.dataset, piece = app.piece(d.piece);
@@ -198,6 +203,7 @@ export function createView2D(app, svg) {
     if (!drag.moved && Math.hypot(dxp, dyp) < 6) return;
     drag.moved = true;
     const dx = dxp / view.k, dy = dyp / view.k;
+    if (drag.kind === 'cutmark') { const w = toWorld(e), q = app.cutSnap(w[0], w[1]); if (q) app.cutPts[drag.i] = q; render(); return; }
     if (drag.kind === 'cut') { cutLine = [[drag.wx, drag.wy], toWorld(e)]; render(); return; }
     if (drag.kind === 'pan' || drag.kind === 'tap') { view.x = drag.vx - dx; view.y = drag.vy - dy; render(); return; }
     drag.changed = true;
@@ -240,7 +246,8 @@ export function createView2D(app, svg) {
     if (pinch) { if (pointers.size < 2) pinch = null; drag = null; return; }
     const d = drag; drag = null;
     if (!d) return;
-    if (d.kind === 'cut' && cutLine) { const line = cutLine; cutLine = null; if (Math.hypot(line[1][0] - line[0][0], line[1][1] - line[0][1]) > 1) app.cutAlong(line[0], line[1]); else render(); return; }
+    if (d.kind === 'cut' && cutLine) { const line = cutLine; cutLine = null; if (Math.hypot(line[1][0] - line[0][0], line[1][1] - line[0][1]) > 1) app.cutSet(line[0], line[1]); else render(); return; }
+    if (d.kind === 'cutmark' && d.moved) return;
     if (d.changed) { app.note = ''; app.commit(); return; }
     if (d.moved) return;
     // a tap

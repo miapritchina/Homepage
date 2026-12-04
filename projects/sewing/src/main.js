@@ -56,21 +56,31 @@ const app = {
     pruneSeams(); app.commit();
     toast(made.length === 2 ? `Cut into “${made[0].name}” and “${made[1].name}”.` : `Cut ${made.length / 2} pieces in two.`);
   },
-  /** Cutting by taps: two points on the outline of the selected piece, joined by a straight cut. */
-  cutTap(wx, wy, reach) {
-    const piece = app.piece(app.sel.piece); if (!piece) return;
+  /** The point on the selected piece's outline nearest to a place on the table (within reach). */
+  cutSnap(wx, wy, reach = Infinity) {
+    const piece = app.piece(app.sel.piece); if (!piece) return null;
     let best = null, bd = reach;
     for (const ed of edges(piece)) if (!ed.ring) for (let i = 1; i < ed.poly.length; i++) {
       const a = ed.poly[i - 1], b = ed.poly[i], ex = b[0] - a[0], ey = b[1] - a[1], qx = wx - piece.pos.x - a[0], qy = wy - piece.pos.y - a[1];
       const t = Math.max(0, Math.min(1, (qx * ex + qy * ey) / (ex * ex + ey * ey || 1))), d = Math.hypot(qx - ex * t, qy - ey * t);
       if (d < bd) { bd = d; best = [piece.pos.x + a[0] + ex * t, piece.pos.y + a[1] + ey * t]; }
     }
+    return best;
+  },
+  /** Marking a cut by taps: two marks on the outline. Further taps move the nearer mark; nothing is cut until Cut is pressed. */
+  cutTap(wx, wy, reach) {
+    const best = app.cutSnap(wx, wy, reach);
     if (!best) { toast('Tap on the outline of the piece, where the cut should start or end.'); return; }
-    app.cutPts.push(best);
-    if (app.cutPts.length < 2) return render();
+    if (app.cutPts.length < 2) app.cutPts.push(best);
+    else { const d = app.cutPts.map(q => Math.hypot(q[0] - best[0], q[1] - best[1])); app.cutPts[d[0] <= d[1] ? 0 : 1] = best; }
+    render();
+  },
+  /** A line dragged across the piece: both ends go to the outline as marks. */
+  cutSet(p, q) { const a = app.cutSnap(p[0], p[1]), b = app.cutSnap(q[0], q[1]); if (a && b) app.cutPts = [a, b]; render(); },
+  cutGo() {
+    if (app.cutPts.length < 2) return;
     const [p, q] = app.cutPts, L = Math.hypot(q[0] - p[0], q[1] - p[1]);
-    app.cutPts = [];
-    if (L < 1) { toast('Those two points are in the same place. Tap two different places on the outline.'); return render(); }
+    if (L < 1) return toast('The two marks are in the same place. Move one of them along the outline.');
     // carry the line a little past the outline at both ends, so it goes right across
     const ux = (q[0] - p[0]) / L * 0.6, uy = (q[1] - p[1]) / L * 0.6;
     app.cutAlong([p[0] - ux, p[1] - uy], [q[0] + ux, q[1] + uy]);
@@ -336,11 +346,11 @@ function renderChrome() {
     const cutActs = () => (edges(piece).some(e => e.ring === r && sewn(piece, e.id)) ? '' : '<button data-act="cut-sew">Sew closed as a dart</button>') + '<button data-act="cut-del" class="danger">Delete cut-out</button>';
     if (!piece) hint = 'Tap a piece to reshape it: move its edges and points, cut it, glue it, pleat it.';
     else if (app.mode === 'cut') {
-      hint = app.cutPts.length ? 'Now tap the outline where the new seam line should end.' : 'Adding a seam line: tap the outline where it should start, then where it should end.';
-      acts = '<b>Cut</b><button data-act="mode-cancel">Cancel</button>';
+      hint = app.cutPts.length > 1 ? 'Drag a mark along the outline, or tap the outline, to move the seam line. Press Cut when it is right.' : app.cutPts.length ? 'Now tap the outline where the new seam line should end.' : 'Adding a seam line: tap the outline where it should start, then where it should end.';
+      acts = `<b>Cut</b>${app.cutPts.length > 1 ? '<button data-act="cut-go">Cut</button>' : ''}<button data-act="mode-cancel">Cancel</button>`;
     } else if (app.mode === 'spread') {
-      hint = app.cutPts.length ? 'Now tap the outline where the slash line should end.' : 'Cut and spread: tap the outline where the slash line starts, then where it ends.';
-      acts = '<b>Cut and spread</b><button data-act="mode-cancel">Cancel</button>';
+      hint = app.cutPts.length > 1 ? 'Drag a mark along the outline, or tap the outline, to move the slash line. Press Spread when it is right.' : app.cutPts.length ? 'Now tap the outline where the slash line should end.' : 'Cut and spread: tap the outline where the slash line starts, then where it ends.';
+      acts = `<b>Cut and spread</b>${app.cutPts.length > 1 ? '<button data-act="cut-go">Spread…</button>' : ''}<button data-act="mode-cancel">Cancel</button>`;
     } else if (app.mode === 'dart-move') {
       hint = 'Moving dart value: tap the outline where the dart should open instead. The dart point stays put and the piece pivots around it.';
       acts = '<b>Move dart value</b><button data-act="mode-cancel">Cancel</button>';
@@ -519,6 +529,7 @@ function act(name, target) {
     case 'dup': { const c = clone(piece); delete c.twin; c.id = uid('p'); c.name = `${piece.name} copy`; c.placement = null; copyOwnSeams(piece, c); return addPieces([c]); }
     case 'del': return removePiece(piece.id);
     case 'color': piece.color = target.value; return app.commit();
+    case 'cut-go': return app.cutGo();
     case 'cut-start': app.mode = 'cut'; app.cutPts = []; return render();
     case 'spread-start': app.mode = 'spread'; app.cutPts = []; return render();
     case 'dart-true': trueDart(ring, dartStart(ring, app.sel.pt)); return app.commit();
