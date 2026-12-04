@@ -440,7 +440,7 @@ function renderChrome() {
 
   // 3D hints and actions
   let a3 = '';
-  if (!running && piece) a3 = piece.placement ? `${placeBtn}<button data-act="rot-l" aria-label="Turn the piece left by 5 degrees">⟲ Turn</button><button data-act="rot-r" aria-label="Turn the piece right by 5 degrees">Turn ⟳</button><button data-act="closer">Closer</button><button data-act="further">Further</button>` : placeBtn;
+  if (!running && piece && app.tool === 'move') a3 = piece.placement ? `${placeBtn}<button data-act="rot-l" aria-label="Turn the piece left by 5 degrees">⟲ Turn</button><button data-act="rot-r" aria-label="Turn the piece right by 5 degrees">Turn ⟳</button><button data-act="closer">Closer</button><button data-act="further">Further</button>` : placeBtn;
   bar($('actions3d'), a3);
 }
 
