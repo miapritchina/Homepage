@@ -148,7 +148,7 @@ function sewCut(piece, r) {
   for (const s of todo) addSeam(s.a, s.b, s.rev);
   return todo.length;
 }
-const pullButtons = (act, cur) => '<span class="lbl">Pull in to</span>' + [[1, 'Off'], [0.85, '85%'], [0.7, '70%'], [0.55, '55%']].map(([v, l]) => `<button data-act="${act}" data-v="${v}" aria-pressed="${(cur > 0 && cur < 1 ? cur : 1) === v}">${l}</button>`).join('');
+const pullButtons = (act, cur) => '<span class="lbl">Pull in to</span>' + [[1, 'Off'], [0.85, '85%'], [0.7, '70%'], [0.55, '55%'], [0.4, '40%']].map(([v, l]) => `<button data-act="${act}" data-v="${v}" aria-pressed="${(cur > 0 && cur < 1 ? cur : 1) === v}">${l}</button>`).join('');
 /** Drop the ends of seams whose piece or edge no longer exists, and seams left with nothing on one side. */
 function pruneSeams() {
   const g = app.doc.garment, ok = e => { const p = app.piece(e.p); return p && edgeById(p, e.e); };

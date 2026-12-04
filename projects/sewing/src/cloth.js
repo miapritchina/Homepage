@@ -41,7 +41,7 @@ export function assemble(garment, body, h = 2.2, cache = null) {
     sides.forEach((sd, k) => { for (const e of sd) { const sg = segs.get(e.p); sg[e.e] = Math.max(sg[e.e] || 0, 2, Math.round(lens.get(e.p)[e.e] / (L[k] || 1) * most / h)); } });
   }
 
-  const parts = [], stretch = [], bend = [];
+  const parts = [], stretch = [], bend = [], ties = [], rows = [];
   let count = 0;
   for (const piece of placed) {
     const key = JSON.stringify([piece.pts, piece.cuts, (piece.cords || []).map(c => [c.a, c.b]), segs.get(piece.id), h]);
@@ -74,8 +74,16 @@ export function assemble(garment, body, h = 2.2, cache = null) {
         if (i !== undefined) stretch[i] *= ratio; else stretch.push(s + a, s + b, d(a, b) * ratio);
       }
     };
-    for (const e of edges(piece)) if (e.gather && part.mesh.rim[e.id]) part.pull(part.mesh.rim[e.id], e.gather);
-    (piece.cords || []).forEach((c, k) => { if (c.pull > 0 && c.pull < 1 && part.mesh.cords[k]) part.pull(part.mesh.cords[k], c.pull); });
+    // A cord through the cloth: points two and three apart along the row may be no further apart than
+    // the pulled-in length. The cloth between them is free to fold, which is what gathers are.
+    part.cord = (ids, ratio) => {
+      rows.push(ids.map(i => s + i));
+      const run = [0];
+      for (let k = 1; k < ids.length; k++) run.push(run[k - 1] + d(ids[k - 1], ids[k]));
+      for (const gap of [2, 3]) for (let k = gap; k < ids.length; k++) if (ids[k] !== ids[k - gap]) ties.push(s + ids[k - gap], s + ids[k], (run[k] - run[k - gap]) * ratio);
+    };
+    for (const e of edges(piece)) if (e.gather && part.mesh.rim[e.id]) { part.pull(part.mesh.rim[e.id], e.gather); part.cord(part.mesh.rim[e.id], e.gather); }
+    (piece.cords || []).forEach((c, k) => { if (c.pull > 0 && c.pull < 1 && part.mesh.cords[k]) part.cord(part.mesh.cords[k], c.pull); });
   }
 
   const seamPairs = [], seams = [];
@@ -116,10 +124,10 @@ export function assemble(garment, body, h = 2.2, cache = null) {
     // Every vertex on each side is stitched to the vertex opposite it.
     A.ids.forEach((i, k) => join(i, B.ids[nearest(tb, A.t[k])]));
     B.ids.forEach((j, k) => join(A.ids[nearest(A.t, tb[k])], j));
-    if (sm.g > 0 && sm.g < 1) for (const c of [...ca, ...cb]) c.part.pull(c.loc, sm.g);
+    if (sm.g > 0 && sm.g < 1) for (const c of [...ca, ...cb]) { c.part.pull(c.loc, sm.g); c.part.cord(c.loc, sm.g); }
     seams.push({ id: sm.id, color: sm.color, pairs, rev });
   }
-  return { count, pos, parts, stretch: new Float32Array(stretch), bend: new Float32Array(bend), seamPairs: new Uint32Array(seamPairs), seams };
+  return { count, pos, parts, stretch: new Float32Array(stretch), bend: new Float32Array(bend), ties: new Float32Array(ties), rows, seamPairs: new Uint32Array(seamPairs), seams };
 }
 
 export class Cloth {
@@ -135,6 +143,17 @@ export class Cloth {
     this.time = 0;
     this.grabbed = -1; this.grabTarget = [0, 0, 0];
     this.substeps = n > 5000 ? 8 : 12;
+    this.crimp();
+  }
+
+  /** Cloth cannot shorten while it lies flat: start every other point of a gathered row a little proud of the body, so folds can form. */
+  crimp() {
+    const { pos, prev } = this;
+    for (const row of this.asm.rows) row.forEach((i, k) => {
+      if (k % 2 === 0) return;
+      const o = i * 3, r = Math.hypot(pos[o], pos[o + 2]) || 1;
+      pos[o] += pos[o] / r * 0.6; pos[o + 2] += pos[o + 2] / r * 0.6; prev[o] = pos[o]; prev[o + 2] = pos[o + 2];
+    });
   }
 
   grab(i, x, y, z) { if (this.grabbed >= 0 && this.grabbed !== i) this.release(); this.grabbed = i; this.inv[i] = 0; this.grabTarget = [x, y, z]; }
@@ -148,7 +167,7 @@ export class Cloth {
   }
 
   step(frameDt = 1 / 60) {
-    const { pos, prev, vel, inv, n, fabric } = this, { stretch, bend, seamPairs } = this.asm;
+    const { pos, prev, vel, inv, n, fabric } = this, { stretch, bend, ties, seamPairs } = this.asm;
     const dt = Math.min(frameDt, 1 / 30) / this.substeps, idt2 = 1 / (dt * dt);
     const aS = fabric.stretch * idt2, aB = fabric.bend * idt2;
     const drag = Math.max(0, 1 - fabric.drag * dt), vmax = 260;
@@ -176,6 +195,8 @@ export class Cloth {
       solve(pos, inv, seamPairs, 2, aSeam, true);
       solve(pos, inv, stretch, 3, aS, false);
       solve(pos, inv, bend, 3, aB, false);
+      // Cords draw in over the first two seconds, so the cloth has time to fold.
+      if (ties.length) { const ease = Math.min(1, this.time / 2); solve(pos, inv, ties, 3, 0, false, 1 + (1 - ease) * 0.6); solve(pos, inv, ties, 3, 0, false, 1 + (1 - ease) * 0.6); }
       solve(pos, inv, seamPairs, 2, aSeam, true);
       this.body.resolve(pos, prev, inv, n, 0.45, fabric.friction);
       const idt = 1 / dt;
@@ -186,12 +207,12 @@ export class Cloth {
   }
 
   reset() {
-    this.pos.set(this.asm.pos); this.prev.set(this.asm.pos); this.vel.fill(0); this.time = 0; this.release();
+    this.pos.set(this.asm.pos); this.prev.set(this.asm.pos); this.vel.fill(0); this.time = 0; this.release(); this.crimp();
     return false;
   }
 }
 
-function solve(pos, inv, cons, stride, alpha, zeroRest) {
+function solve(pos, inv, cons, stride, alpha, zeroRest, slack = 0) {
   for (let k = 0; k < cons.length; k += stride) {
     const i = cons[k], j = cons[k + 1], a = i * 3, b = j * 3;
     const w = inv[i] + inv[j];
@@ -199,7 +220,9 @@ function solve(pos, inv, cons, stride, alpha, zeroRest) {
     const dx = pos[a] - pos[b], dy = pos[a + 1] - pos[b + 1], dz = pos[a + 2] - pos[b + 2];
     const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
     if (d < 1e-7) continue;
-    const c = zeroRest ? d : d - cons[k + 2];
+    // with `slack`, the constraint is a cord: a longest allowed distance, loose when shorter
+    if (slack && d <= cons[k + 2] * slack) continue;
+    const c = zeroRest ? d : d - cons[k + 2] * (slack || 1);
     const l = -c / (w + alpha) / d;
     pos[a] += dx * l * inv[i]; pos[a + 1] += dy * l * inv[i]; pos[a + 2] += dz * l * inv[i];
     pos[b] -= dx * l * inv[j]; pos[b + 1] -= dy * l * inv[j]; pos[b + 2] -= dz * l * inv[j];

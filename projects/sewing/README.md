@@ -54,7 +54,7 @@ Without Supabase, saved items live in this browser on this device only.
 - **Several pieces on one side of a seam**: Sew tool, tap the seam, **Add another edge**,
   then tap the edge. It joins the shorter side, end to end with the edges already there
   (one bodice waist to two skirt panels, for example).
-- **Gathers**: Sew tool, tap an edge or a seam and pick **Pull in to** 85, 70 or 55%.
+- **Gathers**: Sew tool, tap an edge or a seam and pick **Pull in to** 85, 70, 55 or 40%.
   Sewing a long edge to a shorter one also gathers the long one.
 - **Drawstring**: Shape tool, tap a piece, then **Add drawstring**. Drag the ends of
   the line, and pick how far it pulls in. Put one on each piece it should run through.
