@@ -4,8 +4,8 @@ import { FIELDS, MIA, STANDARD, statureOf, withStature } from './body.js';
 import { FABRICS } from './cloth.js';
 import { PIECE_COLORS, SEAM_COLORS, STARTERS, bounds, edgeById, edges, exampleDress, mirrored, tidy, uid } from './pattern.js';
 import { importSvg, scalePieces } from './svgimport.js';
-import { autosave, onSyncError, store } from './store.js';
-import { initTelemetry, reportError } from './telemetry.js';
+import { autosave, store } from './store.js';
+import { reportError } from './telemetry.js';
 import { createView2D } from './view2d.js';
 import { createView3D } from './view3d.js';
 
@@ -13,6 +13,8 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const newId = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, () => (Math.random() * 16 | 0).toString(16)));
 const clone = o => JSON.parse(JSON.stringify(o));
+// Starter bodies have fixed ids, so two devices sharing a library do not end up with two of each.
+const SEED_MIA = '00000000-0000-4000-8000-0000000000a1', SEED_STANDARD = '00000000-0000-4000-8000-0000000000a2';
 const emptyGarment = () => ({ id: newId(), name: 'Untitled garment', fabric: 'medium', pieces: [], seams: [] });
 
 // ---------- state ----------
@@ -20,7 +22,7 @@ const emptyGarment = () => ({ id: newId(), name: 'Untitled garment', fabric: 'me
 function initialDoc() {
   const saved = autosave.load();
   if (saved && saved.garment && saved.mannequin && saved.mannequin.m) return saved;
-  return { v: 1, mannequin: { id: newId(), name: 'Mia', units: 'cm', m: { ...MIA } }, garment: emptyGarment() };
+  return { v: 1, mannequin: { id: SEED_MIA, name: 'Mia', units: 'cm', m: { ...MIA } }, garment: emptyGarment() };
 }
 
 const app = {
@@ -271,7 +273,7 @@ function renderBodyPanel() {
   const lib = store.list('mannequin'), saved = lib.find(i => i.id === mq.id);
   const dirty = !saved || JSON.stringify(saved.data) !== JSON.stringify(m) || saved.name !== mq.name;
   const show = v => v == null ? '' : inch ? (v / 2.54).toFixed(2).replace(/\.?0+$/, '') : String(Math.round(v * 10) / 10);
-  const structure = JSON.stringify([mq.id, mq.units, lib.map(i => [i.id, i.name]), dirty, store.status, store.user?.email]);
+  const structure = JSON.stringify([mq.id, mq.units, lib.map(i => [i.id, i.name]), dirty, store.status]);
   if (panel.dataset.structure !== structure) {
     panel.dataset.structure = structure;
     const group = (title, key, open) => `<details${open ? ' open' : ''}><summary>${title}</summary>${FIELDS.filter(f => f[2] === key).map(field).join('')}</details>`;
@@ -449,24 +451,20 @@ $('file-project').addEventListener('change', async e => {
   } catch (err) { toast(err instanceof SyntaxError ? 'That file could not be read as a project.' : err.message); }
 });
 
-// ---------- account (only when Supabase is configured) ----------
+// ---------- cloud library (only when Supabase is configured) ----------
 
 function accountHtml() {
   if (!store.configured) return '<p class="note">Saved bodies and garments stay in this browser on this device.</p>';
-  if (store.status === 'error') return '<h3>Account</h3><p class="note">The account service could not be reached. Saving on this device still works.</p>';
-  if (store.user) return `<h3>Account</h3><p class="note">Signed in as ${esc(store.user.email)}. Saved bodies and garments sync to your account.</p><div class="row"><button class="btn" data-acc="sync">Sync now</button><button class="btn" data-acc="out">Sign out</button></div>`;
-  return '<h3>Account</h3><p class="note">Sign in to keep saved bodies and garments in your account and use them on other devices.</p><div class="row"><button class="btn" data-acc="in">Sign in with email…</button></div>';
+  const state = { synced: 'Saved bodies and garments are also kept in your cloud library.', syncing: 'Syncing with your cloud library…', error: 'The cloud library could not be reached. Saving on this device still works.', local: '' }[store.status];
+  return `<h3>Other devices</h3><p class="note">${state}</p><div class="row"><button class="btn" data-acc="link">Copy library link</button><button class="btn" data-acc="sync">Sync now</button></div>
+    <p class="note">Open the link once on another device to share the same saved items there. Anyone who has the link can see and change them, so keep it to yourself.</p>`;
 }
 async function accountClick(b) {
-  if (b.dataset.acc === 'in') {
-    const email = await openModal(
-      `<h3>Sign in</h3><p>We will email you a link. Open it on this device to finish signing in.</p><label class="field"><span>Email</span><input type="email" required autocomplete="email"></label>
-       <div class="row end"><button class="btn" data-cancel>Cancel</button><button class="btn primary">Send link</button></div>`, m => m.querySelector('input').value.trim());
-    if (!email) return;
-    await store.signIn(email);
-    toast('Check your email for the sign-in link.', 8000);
-  } else if (b.dataset.acc === 'out') { await store.signOut(); toast('Signed out. Your saved items remain on this device.'); }
-  else if (b.dataset.acc === 'sync') { await store.sync(); toast('Synced.'); }
+  if (b.dataset.acc === 'link') {
+    const link = store.link();
+    try { await navigator.clipboard.writeText(link); toast('Library link copied.'); }
+    catch { await openModal(`<h3>Library link</h3><p>Copy this link and open it on your other device.</p><label class="field"><input type="text" readonly value="${esc(link)}"></label><div class="row end"><button class="btn primary">Done</button></div>`); }
+  } else if (b.dataset.acc === 'sync') { await store.sync(); toast('Synced.'); }
   render();
 }
 
@@ -578,9 +576,6 @@ document.addEventListener('gesturestart', e => e.preventDefault());
 
 // ---------- start ----------
 
-initTelemetry();
-addEventListener('error', e => { if (e.error) reportError(e.error, 'window'); });
-addEventListener('unhandledrejection', e => reportError(e.reason, 'promise'));
 
 const view2d = createView2D(app, $('table'));
 const view3d = createView3D(app, { canvas: $('stage'), markers: $('markers') });
@@ -589,12 +584,11 @@ window.toile = { app, view2d, view3d, store };
 if (!localStorage.getItem('toile.seeded')) {
   localStorage.setItem('toile.seeded', '1');
   if (!store.list('mannequin').length) {
-    store.save('mannequin', { id: app.doc.mannequin.id, name: 'Mia', data: { ...MIA } });
-    store.save('mannequin', { id: newId(), name: 'Standard 38', data: { ...STANDARD } });
+    store.seed('mannequin', { id: SEED_MIA, name: 'Mia', data: { ...MIA } });
+    store.seed('mannequin', { id: SEED_STANDARD, name: 'Standard 38', data: { ...STANDARD } });
   }
 }
 store.onChange(render);
-onSyncError(err => { reportError(err, 'sync'); toast('Could not sync with your account. Your items are still saved on this device.'); });
-store.init().catch(err => reportError(err, 'store'));
+store.init().catch(err => { reportError(err, 'sync'); toast('Could not reach the cloud library. Your items are still saved on this device.'); });
 
 view3d.resize(); view3d.sync(); view2d.fit(); render();

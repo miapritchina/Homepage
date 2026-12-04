@@ -23,9 +23,9 @@ npx http-server ..   # then open /sewing/
 | `src/view3d.js` | The body view: snap points, placement preview, nudging, tugging the fabric. |
 | `src/svgimport.js` | Reads closed shapes out of an SVG file. |
 | `src/store.js` | Saved bodies and garments: this browser, plus Supabase when configured. |
-| `src/telemetry.js` | Error reporting to PostHog when configured. |
+| `src/telemetry.js` | Sends caught errors to PostHog. |
 | `src/main.js` | App state, undo/redo, drawers and toolbars. |
-| `vendor/` | three.js (with OrbitControls), Delaunator and supabase-js, bundled so the app has no CDN dependency. |
+| `vendor/` | three.js (with OrbitControls) and Delaunator, bundled so the app has no CDN dependency. |
 
 ## Saving
 
@@ -38,29 +38,30 @@ npx http-server ..   # then open /sewing/
 
 Without Supabase, saved items live in this browser on this device only.
 
-## Supabase (optional: keeps saved bodies and garments in an account)
+## Supabase (optional: the same saved items on every device)
+
+There is no sign-in. Each browser makes a long random library key and sends it
+with every request; the table is closed to the public API and only reachable
+through three functions that are limited to the key they are given.
 
 1. Create a Supabase project.
-2. In its SQL editor, run [`supabase/schema.sql`](supabase/schema.sql). It creates
-   `mannequins` and `garments` tables where each row is readable and writable only
-   by the signed-in user who owns it.
-3. In **Authentication → URL configuration**, set the site URL to where the app is
-   served (for example `https://miapritchina.github.io/Homepage/sewing/`) and add
-   the same address to the redirect URLs.
-4. Put the project URL and the **anon** key in [`config.js`](config.js).
+2. In its SQL editor, run [`supabase/schema.sql`](supabase/schema.sql).
+3. Put the project URL and the **anon** key in [`config.js`](config.js).
 
-A "Sign in with email" button then appears in the Body and Garment drawers. It
-sends a sign-in link by email; once signed in, saved items sync across devices
-(the newest edit of each item wins).
+Saved bodies and garments then sync automatically. To use them on another
+device, press **Copy library link** in the Body or Garment drawer and open that
+link there once. Anyone holding the link can read and change the library, so
+treat it like a password.
 
 The anon key is meant to be public. Never put the `service_role` key in `config.js`.
 
-## PostHog (optional: error reports)
+## PostHog
 
-Put the project API key (`phc_…`) and host in [`config.js`](config.js). Only
-errors are sent: uncaught exceptions, rejected promises, and errors the app
-catches itself. Page views, clicks, session recording and person profiles are
-switched off, and no measurements or pattern data are attached.
+`index.html` carries the same PostHog snippet and project as the other sites,
+with `app: "toile"` on every event. Errors the app catches itself are also sent
+as exceptions. One difference from the other sites: session replay does not
+record network headers or bodies, because requests to Supabase carry the
+library key.
 
 ## The "Mia" body
 
