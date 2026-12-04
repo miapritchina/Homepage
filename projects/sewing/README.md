@@ -55,7 +55,12 @@ Tap a piece in the Shape tool; everything that changes a piece is there.
   That piece moves over and the two become one.
 - **Mirror**: tap the piece, **Mirror**. Reshaping either piece changes the other.
   **Unlink mirror** separates them.
-- **Darts**: tap a straight edge, **Add dart**. **Diamond dart** adds one inside the piece.
+- **Darts**: tap the piece, **Dart** (it lands on the straight edge nearest your tap), or
+  tap a straight edge, **Add dart**. Tap a dart point for its tools: drag the tip to swing
+  or lengthen it, drag a leg to slide it along its edge, rotate in 5° steps, or set width,
+  length and angle by number. **Move to another edge** pivots it: tap the outline where it
+  should open, and the piece swings around the dart's tip (waist dart to side dart, say).
+  **Diamond dart** adds one inside the piece.
   In an SVG, a closed shape drawn inside a piece is imported as a cut-out; cut-outs with
   two or four corners are sewn closed as darts straight away.
 - **New pieces**: **+ Piece** has **Draw a piece** (tap each corner, tap the first again to

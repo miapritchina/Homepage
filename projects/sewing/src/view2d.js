@@ -150,6 +150,7 @@ export function createView2D(app, svg) {
     drag = { kind: 'pan', sx: e.clientX, sy: e.clientY, wx: w[0], wy: w[1], vx: view.x, vy: view.y, moved: false, target: t ? { ...t.dataset } : null };
     if (app.tool === 'draw') return;
     if (app.mode === 'cut') { drag.kind = 'cut'; return; }
+    if (app.mode === 'dart-move') return;
     if (!t) return;
     const d = t.dataset, piece = app.piece(d.piece);
     if (!piece) return;
@@ -168,6 +169,11 @@ export function createView2D(app, svg) {
       const hit = edgeAt(piece, +d.r, +d.i);
       if (!hit) { drag.kind = 'tap'; return; }
       drag.kind = 'edge'; drag.piece = piece; drag.pts = rings(piece)[+d.r]; drag.orig = JSON.stringify(drag.pts); drag.idx = hit.idx; drag.name = hit.edge.name;
+      if (hit.edge.dart) {
+        // A dart slides along the edge it sits on, all three of its points together.
+        const pts = drag.pts, n = pts.length, first = (+d.i - (pts[+d.i].dart - 1) + n) % n, A = pts[first], B = pts[(first + 2) % n], l = Math.hypot(B.x - A.x, B.y - A.y) || 1;
+        drag.idx = [first, (first + 1) % n, (first + 2) % n]; drag.along = [(B.x - A.x) / l, (B.y - A.y) / l];
+      }
     }
     else if (d.h === 'edge') { drag.kind = 'tap'; }
   });
@@ -203,7 +209,8 @@ export function createView2D(app, svg) {
     } else if (drag.kind === 'edge') {
       // Small sideways wobbles are ignored, so an edge can be moved straight up, down or across.
       const o = JSON.parse(drag.orig), pts = drag.pts, n = pts.length, moved = new Set(drag.idx);
-      const sx = Math.abs(dxp) < 12 ? 0 : Math.round(dx * 4) / 4, sy = Math.abs(dyp) < 12 ? 0 : Math.round(dy * 4) / 4;
+      let sx = Math.abs(dxp) < 12 ? 0 : Math.round(dx * 4) / 4, sy = Math.abs(dyp) < 12 ? 0 : Math.round(dy * 4) / 4;
+      if (drag.along) { const m = Math.round((dx * drag.along[0] + dy * drag.along[1]) * 4) / 4; sx = drag.along[0] * m; sy = drag.along[1] * m; }
       if (app.sel.piece !== drag.piece.id) app.sel.piece = drag.piece.id;
       pts.forEach((q, j) => {
         const me = moved.has(j), next = moved.has((j + 1) % n);
@@ -213,7 +220,7 @@ export function createView2D(app, svg) {
         o[j].c.forEach((v, c) => { const mine = o[j].c.length === 2 ? me && next : c < 2 ? me : next; q.c[c] = v + (mine ? (c % 2 ? sy : sx) : 0); });
       });
       const how = [sy ? `${app.fmt(Math.abs(sy))} ${sy > 0 ? 'down' : 'up'}` : '', sx ? `${app.fmt(Math.abs(sx))} ${sx > 0 ? 'right' : 'left'}` : ''].filter(Boolean).join(', ');
-      app.note = how ? `Moving ${drag.name}: ${how}.` : '';
+      app.note = drag.along ? `Sliding the dart ${app.fmt(Math.hypot(sx, sy))} along the edge.` : how ? `Moving ${drag.name}: ${how}.` : '';
     } else {
       const o = JSON.parse(drag.orig), pts = drag.pts, n = pts.length, sx = Math.round(dx * 4) / 4, sy = Math.round(dy * 4) / 4;
       if (drag.kind === 'pt') {
@@ -240,6 +247,7 @@ export function createView2D(app, svg) {
     const t = d.target || {};
     if (app.tool === 'draw') return app.draftTap(d.wx, d.wy, 18 / view.k);
     if (app.mode === 'cut') return app.cutTap(d.wx, d.wy, 34 / view.k);
+    if (app.mode === 'dart-move') return app.dartTap(d.wx, d.wy, 34 / view.k);
     if (app.tool === 'sew' || app.mode === 'glue') {
       // Fat touch targets overlap near corners, so pick the edge that is really closest to the finger.
       let best = null, bd = 24 / view.k;

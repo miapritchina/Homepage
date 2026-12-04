@@ -106,7 +106,7 @@ body[data-drawer]:not([data-drawer=""]) .split { margin-right: min(360px, 92vw);
   padding: 6px; background: color-mix(in srgb, var(--card) 94%, transparent); border: 1px solid var(--rule-strong); border-radius: 12px;
   box-shadow: 0 6px 22px #0000001f; width: fit-content; max-width: calc(100% - 20px); margin-inline: auto;
 }
-.actions b { padding: 0 8px; font-weight: 500; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.actions b { padding: 0 8px; font-weight: 500; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .actions button { min-height: var(--tap); min-width: var(--tap); padding: 0 12px; background: none; border: 1px solid var(--rule); border-radius: 8px; white-space: nowrap; }
 .actions button:hover:not(:disabled) { border-color: var(--ink); }
 .actions .danger { color: var(--seal); }

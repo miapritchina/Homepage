@@ -230,3 +230,70 @@ export function syncTwin(g, from) {
     g.seams.push(c);
   }
 }
+
+// ---------- darts as objects ----------
+
+/** The three points of the dart that ring[i] belongs to, as the index of its first mouth point. */
+export function dartStart(ring, i) { const n = ring.length; return (i - ((ring[i].dart || 1) - 1) + n) % n; }
+
+/** A dart's mouth width, its length, and how far it leans from square to the edge (degrees, towards its second mouth point). */
+export function dartInfo(ring, first) {
+  const n = ring.length, A = ring[first], P = ring[(first + 1) % n], B = ring[(first + 2) % n];
+  const w = Math.hypot(B.x - A.x, B.y - A.y) || 1e-6, ux = (B.x - A.x) / w, uy = (B.y - A.y) / w, mx = (A.x + B.x) / 2, my = (A.y + B.y) / 2;
+  let nx = -uy, ny = ux; const vx = P.x - mx, vy = P.y - my;
+  if (vx * nx + vy * ny < 0) { nx = -nx; ny = -ny; }
+  return { A, P, B, w, len: Math.hypot(vx, vy), ang: Math.atan2(vx * ux + vy * uy, vx * nx + vy * ny) * 180 / Math.PI, ux, uy, nx, ny, mx, my };
+}
+
+/** Reshape a dart in place: its mouth stays centred where it is on the edge. */
+export function setDart(ring, first, { w, len, ang }) {
+  const d = dartInfo(ring, first), r = ang * Math.PI / 180;
+  d.A.x = round(d.mx - d.ux * w / 2); d.A.y = round(d.my - d.uy * w / 2);
+  d.B.x = round(d.mx + d.ux * w / 2); d.B.y = round(d.my + d.uy * w / 2);
+  d.P.x = round(d.mx + (d.nx * Math.cos(r) + d.ux * Math.sin(r)) * len); d.P.y = round(d.my + (d.ny * Math.cos(r) + d.uy * Math.sin(r)) * len);
+  delete d.A.c; delete d.P.c;
+}
+
+/** The place on a closed ring nearest to a point: { i, t, d } (segment, how far along it, distance). */
+export function nearestOnRing(ring, x, y) {
+  let best = { i: -1, t: 0, d: Infinity };
+  ring.forEach((a, i) => {
+    const b = ring[(i + 1) % ring.length], steps = a.c ? 24 : 1;
+    let prev = [a.x, a.y];
+    for (let s = 1; s <= steps; s++) {
+      const cur = curveAt(a, b, s / steps), ex = cur[0] - prev[0], ey = cur[1] - prev[1];
+      const w = Math.max(0, Math.min(1, ((x - prev[0]) * ex + (y - prev[1]) * ey) / (ex * ex + ey * ey || 1))), d = Math.hypot(x - prev[0] - ex * w, y - prev[1] - ey * w);
+      if (d < best.d) best = { i, t: (s - 1 + w) / steps, d };
+      prev = cur;
+    }
+  });
+  return best;
+}
+
+/**
+ * Move a dart to another place on the outline by pivoting: the old dart closes, the part of the
+ * piece between it and the new place swings around the dart's tip, and the same amount opens up
+ * at the new place. The tip stays where it is. Returns a reason string if it cannot be done.
+ */
+export function pivotDart(piece, first, x, y) {
+  if (piece.cuts || piece.cords) return 'Remove the cut-outs and drawstrings across this piece before moving a dart to another edge.';
+  const n0 = piece.pts.length, ring = [...piece.pts.slice(first), ...piece.pts.slice(0, first)]; // the dart is now points 0, 1, 2
+  const [A, P, B] = ring, hit = nearestOnRing(ring, x, y);
+  if (hit.i < 2 || ring[hit.i].dart === 1 || ring[hit.i].dart === 2) return 'Tap a place on the outline away from the dart itself.';
+  const X = insertAt(piece, ring, hit.i, Math.max(0.02, Math.min(0.98, hit.t))), j = ring.indexOf(X);
+  const th = Math.atan2(A.y - P.y, A.x - P.x) - Math.atan2(B.y - P.y, B.x - P.x), cs = Math.cos(th), sn = Math.sin(th);
+  const turn = (px, py, back) => { const dx = px - P.x, dy = py - P.y, s = back ? -sn : sn; return [round(P.x + dx * cs - dy * s), round(P.y + dx * s + dy * cs)]; };
+  const spin = (q, back) => { [q.x, q.y] = turn(q.x, q.y, back); if (q.c) for (let k = 0; k < q.c.length; k += 2) [q.c[k], q.c[k + 1]] = turn(q.c[k], q.c[k + 1], back); };
+  // The stretch from the old dart to the new place swings round, closing the old dart...
+  const swung = ring.slice(2, j);
+  for (const q of swung) spin(q, false);
+  const X1 = { id: A.id, dart: 1 }; [X1.x, X1.y] = turn(X.x, X.y, false);
+  const joined = swung[0]; delete joined.dart; joined.smooth = true; joined.x = A.x; joined.y = A.y;
+  delete P.c; X.dart = 3; delete X.smooth;
+  const rest = ring.slice(j + 1);
+  // ...unless that stretch is most of the piece: then the other part swings the other way instead, which is the same shape.
+  const out = [...swung, X1, P, X, ...rest];
+  if (swung.length > rest.length + 1) { for (const q of out) if (q !== P) spin(q, true); }
+  piece.pts = out;
+  return null;
+}

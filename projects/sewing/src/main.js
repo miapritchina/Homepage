@@ -4,7 +4,7 @@ import { FIELDS, MIA, POSES, STANDARD, statureOf, withStature } from './body.js'
 import { FABRICS } from './cloth.js';
 import { PIECE_COLORS, SEAM_COLORS, STARTERS, bounds, cutSeams, edgeAt, edgeById, edges, exampleDress, mirrored, onFabric, rings, seamSides, tidy, uid } from './pattern.js';
 import { importSvg, scalePieces } from './svgimport.js';
-import { cutPiece, gluePieces, syncTwin } from './surgery.js';
+import { cutPiece, dartInfo, dartStart, gluePieces, nearestOnRing, pivotDart, setDart, syncTwin } from './surgery.js';
 import { autosave, store } from './store.js';
 import { reportError } from './telemetry.js';
 import { createView2D } from './view2d.js';
@@ -73,6 +73,18 @@ const app = {
     // carry the line a little past the outline at both ends, so it goes right across
     const ux = (q[0] - p[0]) / L * 0.6, uy = (q[1] - p[1]) / L * 0.6;
     app.cutAlong([p[0] - ux, p[1] - uy], [q[0] + ux, q[1] + uy]);
+  },
+  /** Moving a dart to another edge: the tap says where on the outline it should open instead. */
+  dartTap(wx, wy, reach) {
+    const piece = app.piece(app.sel.piece), i = app.sel.pt;
+    if (!piece || i === null || !piece.pts[i]?.dart) { app.mode = null; return render(); }
+    const x = wx - piece.pos.x, y = wy - piece.pos.y;
+    if (nearestOnRing(piece.pts, x, y).d > reach) return toast('Tap on the outline of the piece, where the dart should open.');
+    const tip = piece.pts[(dartStart(piece.pts, i) + 1) % piece.pts.length], why = pivotDart(piece, dartStart(piece.pts, i), x, y);
+    if (why) return toast(why);
+    app.mode = null; app.sel.pt = piece.pts.indexOf(tip); app.sel.seg = null;
+    pruneSeams(); app.commit();
+    toast('Dart moved. The tip stayed where it was; the piece pivoted around it.');
   },
   /** Drawing a new piece: each tap is a corner; tapping the first corner again closes it. */
   draftTap(wx, wy, reach) {
@@ -271,6 +283,9 @@ function renderChrome() {
     else if (app.mode === 'cut') {
       hint = app.cutPts.length ? 'Now tap the outline where the cut should end.' : 'Tap the outline where the cut should start, then where it should end.';
       acts = '<b>Cut</b><button data-act="mode-cancel">Cancel</button>';
+    } else if (app.mode === 'dart-move') {
+      hint = 'Tap the outline where the dart should open instead. Its tip stays put and the piece pivots around it.';
+      acts = '<b>Move dart</b><button data-act="mode-cancel">Cancel</button>';
     } else if (app.mode === 'glue') {
       hint = 'Now tap the edge of another piece to glue it on. That piece moves over and the two become one.';
       acts = '<b>Glue</b><button data-act="mode-cancel">Cancel</button>';
@@ -279,7 +294,12 @@ function renderChrome() {
       acts = pullButtons('cord-pull', cord.pull) + '<button data-act="cord-del" class="danger">Delete drawstring</button>';
     } else if (app.sel.pt !== null && ring[app.sel.pt]) {
       const p = ring[app.sel.pt];
-      if (p.dart) { hint = 'Dart point. Drag the tip or the two mouth points to change its length and width.'; acts = '<button data-act="dart-del" class="danger">Delete dart</button>'; }
+      if (p.dart && !r) {
+        const d = dartInfo(ring, dartStart(ring, app.sel.pt));
+        hint = 'Drag the tip to swing or lengthen the dart, drag a leg to slide it along the edge.';
+        acts = `<b>Dart · ${fmt(d.w)} wide, ${fmt(d.len)} long</b><button data-act="dart-rot" data-v="-5" aria-label="Rotate dart left">⟲</button><button data-act="dart-rot" data-v="5" aria-label="Rotate dart right">⟳</button><button data-act="dart-edit">Size and angle…</button><button data-act="dart-move">Move to another edge</button><button data-act="dart-del" class="danger">Delete dart</button>`;
+      }
+      else if (p.dart) { hint = 'Dart point.'; acts = '<button data-act="dart-del" class="danger">Delete dart</button>'; }
       else if (r) { hint = 'Point of a cut-out. Drag it to reshape the cut-out.'; acts = `<button data-act="pt-del" class="danger"${ring.length <= 3 ? ' disabled' : ''}>Delete point</button>${cutActs()}`; }
       else {
         hint = p.smooth ? 'A round point lies inside an edge.' : 'A square point is a corner: edges start and end at corners.';
@@ -296,7 +316,7 @@ function renderChrome() {
       }
     } else {
       hint = 'Drag an edge or a point to move it. Tap an edge for pleats, a drawstring, darts or glue.';
-      acts = `<b>${esc(piece.name)}</b><button data-act="cut-start">Cut</button>${mirrorBtn}<button data-act="diamond-add">Diamond dart</button><button data-act="cord-add">Drawstring across</button>`;
+      acts = `<b>${esc(piece.name)}</b><button data-act="cut-start">Cut</button>${mirrorBtn}<button data-act="dart-add">Dart</button><button data-act="diamond-add">Diamond dart</button><button data-act="cord-add">Drawstring across</button>`;
     }
   } else if (app.tool === 'sew') {
     const seam = g.seams.find(s => s.id === app.sel.seam), info = seam && seamInfo(seam);
@@ -420,7 +440,7 @@ function act(name, target) {
     case 'color': piece.color = target.value; return app.commit();
     case 'cut-start': app.mode = 'cut'; app.cutPts = []; return render();
     case 'glue-start': { const ed = edgeAt(piece, 0, app.sel.seg)?.edge; if (!ed) return; app.mode = 'glue'; app.pendingEdge = { p: piece.id, e: ed.id }; return render(); }
-    case 'mode-cancel': app.mode = null; app.cutPts = []; app.pendingEdge = null; return render();
+    case 'mode-cancel': app.mode = null; if (app.sel.pt === null && app.sel.seg === null) app.sel.tapAt = null; app.cutPts = []; app.pendingEdge = null; return render();
     case 'pleats': case 'drawstring': {
       const ed = edgeAt(piece, 0, app.sel.seg)?.edge; if (!ed) return;
       if (ed.chains.length > 1) return toast('This edge has a dart on it. Remove the dart first, or cut the edge in two with a corner point.');
@@ -453,7 +473,34 @@ function act(name, target) {
     }
     case 'pt-kind': { const p = ring[app.sel.pt]; if (p.smooth) delete p.smooth; else p.smooth = true; pruneSeams(); return app.commit(); }
     case 'pt-del': ring.splice(app.sel.pt, 1); app.sel.pt = null; pruneSeams(); return app.commit();
+    case 'dart-rot': case 'dart-edit': {
+      const first = dartStart(ring, app.sel.pt), d = dartInfo(ring, first), f = app.doc.mannequin.units === 'in' ? 2.54 : 1, u = f > 1 ? 'in' : 'cm';
+      if (name === 'dart-rot') { setDart(ring, first, { w: d.w, len: d.len, ang: Math.max(-75, Math.min(75, Math.round(d.ang / 5) * 5 + +target.dataset.v)) }); return app.commit(); }
+      return openModal(
+        `<h3>Dart</h3>
+         <label class="field"><span>Width at the edge</span><span class="num"><input name="w" type="number" inputmode="decimal" step="any" min="0.1" required value="${+(d.w / f).toFixed(2)}"><i>${u}</i></span></label>
+         <label class="field"><span>Length</span><span class="num"><input name="l" type="number" inputmode="decimal" step="any" min="0.1" required value="${+(d.len / f).toFixed(2)}"><i>${u}</i></span></label>
+         <label class="field"><span>Angle</span><span class="num"><input name="a" type="number" inputmode="decimal" step="any" min="-75" max="75" required value="${Math.round(d.ang)}"><i>°</i></span></label>
+         <p class="note">Angle 0 points the dart square to its edge. A rotated dart has legs of different length; the longer one eases in when sewn.</p>
+         <div class="row end"><button class="btn" data-cancel>Cancel</button><button class="btn primary">Apply</button></div>`,
+        m => ({ w: parseFloat(m.querySelector('[name=w]').value) * f, len: parseFloat(m.querySelector('[name=l]').value) * f, ang: parseFloat(m.querySelector('[name=a]').value) }))
+        .then(v => { if (v && v.w > 0 && v.len > 0 && Math.abs(v.ang) <= 75) { setDart(ring, first, v); app.commit(); } });
+    }
+    case 'dart-move': app.mode = 'dart-move'; return render();
     case 'dart-add': {
+      if (app.sel.seg === null && app.sel.ring) { app.sel.ring = 0; return act('dart-add', target); }
+      if (app.sel.seg === null) {
+        // From the piece's own bar: the straight edge nearest the last tap, or else the longest one.
+        const tap = app.sel.tapAt, best = { i: -1, v: Infinity };
+        piece.pts.forEach((a, k) => {
+          const b = piece.pts[(k + 1) % piece.pts.length], L = Math.hypot(b.x - a.x, b.y - a.y);
+          if (a.c || a.dart === 1 || a.dart === 2 || L < 4) return;
+          const v = tap ? Math.hypot(tap[0] - piece.pos.x - (a.x + b.x) / 2, tap[1] - piece.pos.y - (a.y + b.y) / 2) : -L;
+          if (v < best.v) { best.v = v; best.i = k; }
+        });
+        if (best.i < 0) return toast('A dart needs a straight edge at least 4 cm long. Make an edge straight first.');
+        app.sel.seg = best.i; app.sel.ring = 0;
+      }
       const pleat = false, i = app.sel.seg, a = ring[i], b = ring[(i + 1) % ring.length];
       const ex = b.x - a.x, ey = b.y - a.y, L = Math.hypot(ex, ey);
       if (a.c || L < 4) return toast('Make this edge straight, and at least 4 cm long, before adding a dart or pleat to it.');
