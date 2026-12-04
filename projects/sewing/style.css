@@ -254,3 +254,4 @@ body.tabbed .tabs { display: flex; flex: none; border-top: 1px solid var(--rule)
 body.tabbed button[data-full] { display: none; }
 body.tabbed .split[data-full="3d"] #pane3d { flex: 1 1 0; }
 body.tabbed .actions { bottom: 10px; }
+.foldline { stroke: var(--muted); fill: none; pointer-events: none; }

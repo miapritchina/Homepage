@@ -382,3 +382,56 @@ export function blendCorner(g, piece, id) {
   v.smooth = true; delete v.en; delete v.g; delete v.pl;
   mapEnds(g, e => (e.p === piece.id && e.e === id ? [{ p: piece.id, e: home.id }] : [e]));
 }
+
+/**
+ * A piece on the fold: piece.fold = { ax, side }. The half on the side that was just worked on (the point at index
+ * `at`) is the master; the other half is redrawn as its mirror image in the line x = ax. Returns true when points
+ * had to be remade (their seams may need pruning).
+ */
+export function syncFold(piece, at) {
+  const f = piece && piece.fold; if (!f) return false;
+  const pts = piece.pts, n = pts.length, ax = f.ax, eps = 0.05, mx = x => round(2 * ax - x);
+  const side = p => (p.x > ax + eps ? 1 : p.x < ax - eps ? -1 : 0);
+  const ms = (at != null && pts[at] && side(pts[at])) || f.side || -1; f.side = ms;
+  const sd = pts.map(side);
+  let s0 = -1;
+  for (let i = 0; i < n; i++) if (sd[i] === ms && sd[(i - 1 + n) % n] !== ms) { if (s0 >= 0) return false; s0 = i; }
+  if (s0 < 0) return false;
+  const ring = [...pts.slice(s0), ...pts.slice(0, s0)], rs = ring.map(side);
+  let i = 0; const M = [], X = [], S = [], Y = [];
+  while (i < n && rs[i] === ms) M.push(ring[i++]);
+  while (i < n && rs[i] === 0) X.push(ring[i++]);
+  while (i < n && rs[i] === -ms) S.push(ring[i++]);
+  while (i < n && rs[i] === 0) Y.push(ring[i++]);
+  if (i < n || X.length > 1 || Y.length > 1) return false;
+  const rev = c => (!c ? null : c.length === 2 ? [mx(c[0]), c[1]] : [mx(c[2]), c[3], mx(c[0]), c[1]]);
+  const put = (o, key, v) => { if (v === undefined || v === null || v === false) delete o[key]; else o[key] = v; };
+  const k = M.length, x = X[0], y = Y[0];
+  for (const a of [x, y]) if (a) a.x = ax;
+  // the edge that ends at M[j] starts at the corner before it; its settings go to the mirrored edge
+  const edgeInto = j => { for (let q = j - 1; q >= 0; q--) if (!M[q].smooth) return M[q]; return y && !y.smooth ? y : null; };
+  const want = [];
+  for (let j = k - 1; j >= 0; j--) {
+    const m = M[j], c = j >= 1 ? rev(M[j - 1].c) : y ? rev(y.c) : (S.length && S[S.length - 1].c ? S[S.length - 1].c.slice() : null);
+    if (j === 0 && !y && c && c.length === 2) c[0] = ax;
+    want.push({ x: mx(m.x), y: m.y, c, smooth: m.smooth, dart: m.dart ? 4 - m.dart : null, src: m.smooth ? null : edgeInto(j) });
+  }
+  const last = M[k - 1];
+  if (x) { put(x, 'c', rev(last.c)); if (!x.smooth) { const src = last.smooth ? edgeInto(k - 1) : last; if (src) { put(x, 'g', src.g); put(x, 'pl', src.pl); } } }
+  else if (last.c && last.c.length === 2) last.c[0] = ax;
+  const fill = (o, w) => {
+    o.x = w.x; o.y = w.y; put(o, 'c', w.c); put(o, 'smooth', w.smooth); put(o, 'dart', w.dart);
+    if (w.src) { put(o, 'g', w.src.g); put(o, 'pl', w.src.pl); if (w.src.en) o.en = w.src.en; }
+  };
+  if (S.length === k && S.every((o, j) => !o.smooth === !want[j].smooth)) { S.forEach((o, j) => fill(o, want[j])); return false; }
+  const oldCorners = S.filter(o => !o.smooth), reuse = oldCorners.length === want.filter(w => !w.smooth).length;
+  let ci = 0;
+  const N = want.map(w => {
+    const old = !w.smooth && reuse ? oldCorners[ci++] : null, o = old ? { id: old.id, en: old.en, g: old.g, pl: old.pl } : { id: piece.nextPt++ };
+    for (const key of ['en', 'g', 'pl']) if (o[key] === undefined) delete o[key];
+    fill(o, w); return o;
+  });
+  const out = [...M, ...X, ...N, ...Y], first = Math.max(0, out.findIndex(o => o.id === pts[0].id));
+  piece.pts = [...out.slice(first), ...out.slice(0, first)];
+  return true;
+}

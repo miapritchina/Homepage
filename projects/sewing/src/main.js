@@ -4,7 +4,7 @@ import { FIELDS, MIA, POSES, STANDARD, statureOf, withStature } from './body.js'
 import { FABRICS } from './cloth.js';
 import { PIECE_COLORS, SEAM_COLORS, STARTERS, bounds, cutSeams, edgeAt, edgeById, edges, exampleDress, mirrored, onFabric, rings, seamSides, tidy, uid } from './pattern.js';
 import { importSvg, scalePieces } from './svgimport.js';
-import { blendCorner, cutPiece, dartInfo, dartStart, gluePieces, nearestOnRing, pivotDart, reflected, setDart, spreadPiece, syncTwin, trueDart } from './surgery.js';
+import { blendCorner, cutPiece, dartInfo, dartStart, gluePieces, nearestOnRing, pivotDart, reflected, setDart, spreadPiece, syncFold, syncTwin, trueDart } from './surgery.js';
 import { autosave, store } from './store.js';
 import { reportError } from './telemetry.js';
 import { createView2D } from './view2d.js';
@@ -38,8 +38,14 @@ const app = {
     app.sel.piece = id; app.sel.seam = null;
     render();
   },
-  touch() { syncTwin(app.doc.garment, app.piece(app.sel.piece)); render(); },
-  commit() { syncTwin(app.doc.garment, app.piece(app.sel.piece)); pushHistory(); render(); },
+  /** Keeps a piece on the fold symmetrical, and a mirrored pair alike, after a change to the selected piece. */
+  link() {
+    const piece = app.piece(app.sel.piece);
+    if (piece && piece.fold && !(app.sel.ring > 0) && syncFold(piece, app.sel.pt ?? app.sel.seg)) { app.sel.pt = app.sel.seg = null; pruneSeams(); }
+    syncTwin(app.doc.garment, piece);
+  },
+  touch() { app.link(); render(); },
+  commit() { app.link(); pushHistory(); render(); },
   /** Cut every piece the line goes right across (or only the selected one, when it is one of them). */
   cutAlong(p, q) {
     if (app.mode === 'spread') return spreadDialog(p, q);
@@ -321,6 +327,7 @@ const ACT_ICONS = {
   'spread-start': '<path class="v" d="M9 5.500h6v13H9z"/><path d="M2 5.500h7v13H2zM15 5.500h7v13h-7z"/><path d="M12 10v4M10 12h4"/>',
   'glue-start': '<path d="M6.500 5.500h11v13h-11z"/><path d="M12 5.500v13" stroke-dasharray="2 2"/><path d="M.8 12h3.400m-1.600-1.800L4.400 12l-1.800 1.800M23.200 12h-3.400m1.600-1.800L19.600 12l1.800 1.800"/>',
   mirror: '<path d="M10 5.500H3.500v13H10"/><path d="M14 5.500h6.500v13H14" stroke-dasharray="2 2"/><path d="M12 3v18"/>',
+  'fold-on': '<path d="M12 6.500H4.500v12H12"/><path d="M12 6.500h7.500v12H12" stroke-dasharray="2 2"/><path d="M12 3v18" stroke-dasharray="4 2 1 2"/>',
   unfold: '<path d="M12 6.500H4.500v12H12"/><path d="M12 6.500h7.500v12H12M12 6.500v12" stroke-dasharray="2 2"/><path d="M8 3.800c2.500-1.800 5.500-1.800 8 0m0 0-2.300-.2m2.300.2-.5-2.200"/>',
   'dart-add': '<path d="M4 5.500h16v13h-5.500L12 9.500l-2.500 9H4z"/>',
   'diamond-add': '<path d="M4 4.500h16v15H4z"/><path d="M12 7l2.500 5-2.500 5-2.500-5z"/>',
@@ -360,7 +367,7 @@ function renderChrome() {
   // 2D hints and actions
   let hint = '', acts = '';
   const twin = piece && piece.twin && app.piece(piece.twin.id);
-  const mirrorBtn = twin ? '<button data-act="unlink">Unlink mirror</button>' : '<button data-act="mirror">Mirror</button>';
+  const mirrorBtn = (twin ? '<button data-act="unlink">Unlink mirror</button>' : '<button data-act="mirror">Mirror</button>') + (piece && piece.fold ? '<button data-act="fold-off">Unlink fold</button>' : '<button data-act="fold-on">On the fold</button>');
   const placeBtn = piece ? `<button data-act="place-menu" aria-haspopup="menu">${snapIcon(piece.placement?.snap)}${piece.placement ? esc(app.snapLabel(piece.placement.snap)) : 'Put on body'} ▾</button>` : '';
   if (app.tool === 'draw') {
     const n = app.draft?.length || 0;
@@ -554,6 +561,12 @@ function act(name, target) {
   const pl = piece && piece.placement, ring = piece && (rings(piece)[app.sel.ring || 0] || piece.pts);
   switch (name) {
     case 'rename': return askText('Rename piece', 'Name', piece.name).then(v => { if (v) { piece.name = v; app.commit(); } });
+    case 'fold-on': {
+      const b = bounds(piece);
+      piece.fold = { ax: Math.round(b.cx * 100) / 100, side: -1 }; app.sel.pt = app.sel.seg = null;
+      app.commit(); return toast('On the fold: the right half now mirrors the left. Reshape either half and the other follows.');
+    }
+    case 'fold-off': delete piece.fold; return app.commit();
     case 'unlink': { const t = app.piece(piece.twin.id); if (t) delete t.twin; delete piece.twin; return app.commit(); }
     case 'dup': { const c = clone(piece); delete c.twin; c.id = uid('p'); c.name = `${piece.name} copy`; c.placement = null; copyOwnSeams(piece, c); return addPieces([c]); }
     case 'del': return removePiece(piece.id);
@@ -571,8 +584,10 @@ function act(name, target) {
       if (typeof r === 'string') { g.pieces = g.pieces.filter(x => x !== c); pruneSeams(); toast(r); return render(); }
       // where the outline runs straight across the fold line, the two halves of an edge become one edge
       for (const id of [a.id, b.id]) blendCorner(g, piece, id);
+      const live = Math.abs(a.x - b.x) < 0.05;
+      if (live) piece.fold = { ax: a.x, side: -1 };
       app.sel.seg = app.sel.pt = null; pruneSeams(); app.commit();
-      return toast('Unfolded: the piece is now both halves, mirrored on that line.');
+      return toast(live ? 'Unfolded on the fold: reshape either half and the other follows.' : 'Unfolded: the piece is now both halves, mirrored on that line.');
     }
     case 'seg-len': {
       const i = app.sel.seg, a = ring[i], b = ring[(i + 1) % ring.length], L = Math.hypot(b.x - a.x, b.y - a.y), f = app.doc.mannequin.units === 'in' ? 2.54 : 1;
@@ -897,6 +912,7 @@ function validGarment(g) {
     p.cords = (Array.isArray(p.cords) ? p.cords : []).filter(c => c && [c.a, c.b].every(v => Array.isArray(v) && v.length === 2 && v.every(num))).slice(0, 20).map(c => ({ a: c.a, b: c.b, pull: num(c.pull) ? Math.max(0.3, Math.min(1, c.pull)) : 1 }));
     if (!p.cords.length) delete p.cords;
     if (!(p.twin && id(p.twin.id) && num(p.twin.ax))) delete p.twin; else p.twin = { id: p.twin.id, ax: p.twin.ax };
+    if (!(p.fold && num(p.fold.ax))) delete p.fold; else p.fold = { ax: p.fold.ax, side: p.fold.side === 1 ? 1 : -1 };
     p.name = String(p.name || 'Piece').slice(0, 60); p.color = colour(p.color) || PIECE_COLORS[0];
     p.nextPt = Math.max(...all.map(q => q.id)) + 1;
     const pl = p.placement;

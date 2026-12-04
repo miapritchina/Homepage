@@ -376,7 +376,10 @@ export function tidy(pieces, startX = 0) {
 
 /** A complete example: a simple dress, placed and sewn, drafted for the given body. */
 export function exampleDress(m) {
-  const front = bodice(m, false), back = bodice(m, true), sl = sleeve(m), sr = sleeve(m), sf = skirt(m), sb = skirt(m);
+  const front = bodice(m, false), back = bodice(m, true), sl = sleeve(m), sr = mirrored(sleeve(m)), sf = skirt(m), sb = skirt(m);
+  // bodices and skirt panels are cut on the fold; the right sleeve is the left one mirrored
+  for (const p of [front, back, sf, sb]) p.fold = { ax: 0, side: -1 };
+  sl.twin = { id: sr.id, ax: 0 }; sr.twin = { id: sl.id, ax: 0 };
   sl.name = 'Left sleeve'; sr.name = 'Right sleeve';
   sf.name = 'Skirt front'; sb.name = 'Skirt back'; sb.color = PIECE_COLORS[6];
   const place = (snap, extra = {}) => ({ snap, du: 0, dv: 0, rot: 0, offset: 3, ...extra });
@@ -393,7 +396,7 @@ export function exampleDress(m) {
     seam(front, 4, back, 6), seam(front, 6, back, 4),
     seam(sl, 2, sl, 4), seam(sr, 2, sr, 4),
     seam(sl, 5, front, 3), seam(sl, 1, back, 7),
-    seam(sr, 1, front, 7), seam(sr, 5, back, 3),
+    seam(sr, 5, front, 7), seam(sr, 1, back, 3),
     seam(sf, 2, sb, 4), seam(sf, 4, sb, 2),
     seam(front, 5, sf, 1), seam(back, 5, sb, 1),
   ];
