@@ -1073,7 +1073,19 @@ for (const [btn, id] of Object.entries(drawers)) {
 }
 
 const split = $('split');
-for (const b of document.querySelectorAll('[data-full]')) b.addEventListener('click', () => { split.dataset.full = split.dataset.full === b.dataset.full ? '' : b.dataset.full; requestAnimationFrame(() => { view3d.resize(); view2d.render(); }); });
+// On a phone the two views are tabs, one at a time, instead of a split.
+{
+  const phone = matchMedia('(max-width: 700px)'); let tab = '2d';
+  const show = () => {
+    document.body.classList.toggle('tabbed', phone.matches);
+    split.dataset.full = phone.matches ? tab : '';
+    for (const b of $('tabs').children) b.setAttribute('aria-pressed', b.dataset.tab === tab);
+    requestAnimationFrame(() => { view3d.resize(); view2d.render(); });
+  };
+  $('tabs').addEventListener('click', e => { const t = e.target.closest('button')?.dataset.tab; if (t) { tab = t; show(); } });
+  phone.addEventListener('change', show); show();
+}
+for (const b of document.querySelectorAll('button[data-full]')) b.addEventListener('click', () => { split.dataset.full = split.dataset.full === b.dataset.full ? '' : b.dataset.full; requestAnimationFrame(() => { view3d.resize(); view2d.render(); }); });
 {
   const div = $('divider');
   const set = f => { split.style.setProperty('--split', Math.max(0.2, Math.min(0.8, f)).toFixed(3)); };
