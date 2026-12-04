@@ -170,7 +170,7 @@ export function importSvg(text) {
     });
     if (out.every(p => p.smooth)) delete out[0].smooth;
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-    for (const p of out) { x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); }
+    for (const p of out) for (let i = -2; i < (p.c ? p.c.length : 0); i += 2) { const x = i < 0 ? p.x : p.c[i], y = i < 0 ? p.y : p.c[i + 1]; x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
     if (x1 - x0 < 1e-6 || y1 - y0 < 1e-6) continue;
     pieces.push({
       id: uid('p'), name: name.trim().slice(0, 40) || `Piece ${pieces.length + 1}`, color: PIECE_COLORS[pieces.length % PIECE_COLORS.length],
@@ -182,15 +182,28 @@ export function importSvg(text) {
   // Drop a page-sized frame if the file has one around everything else.
   if (pieces.length > 1) {
     const big = pieces.reduce((a, b) => (a.w * a.h > b.w * b.h ? a : b));
-    if (big.pts.length === 4 && big.pts.every(p => !p.c) && pieces.every(p => p === big || p.w * p.h < big.w * big.h * 0.6)) pieces.splice(pieces.indexOf(big), 1);
+    // A frame is an upright rectangle whose contents fill a good part of it; a rectangle with only a small dart inside is a piece.
+    const upright = big.pts.length === 4 && big.pts.every((p, i) => { const q = big.pts[(i + 1) % 4]; return !p.c && (Math.abs(p.x - q.x) < 1e-3 || Math.abs(p.y - q.y) < 1e-3); });
+    const rest = pieces.reduce((sum, p) => sum + (p === big ? 0 : p.w * p.h), 0);
+    if (upright && rest > big.w * big.h * 0.2 && pieces.every(p => p === big || p.w * p.h < big.w * big.h * 0.6)) pieces.splice(pieces.indexOf(big), 1);
   }
-  return pieces;
+  // A closed shape drawn inside another one is a cut in it: a diamond dart, an eyelet, a slot.
+  const poly = p => p.pts.map(q => [q.x, q.y]);
+  const within = (x, y, ring) => { let c = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const a = ring[i], b = ring[j]; if ((a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; };
+  const byArea = pieces.slice().sort((a, b) => a.w * a.h - b.w * b.h), gone = new Set();
+  for (const small of byArea) {
+    const host = byArea.find(p => p !== small && !gone.has(p) && p.w * p.h > small.w * small.h && small.pts.every(q => within(q.x, q.y, poly(p))));
+    if (!host) continue;
+    (host.cuts ||= []).push(small.pts.map(q => ({ ...q, id: host.nextPt++ })));
+    gone.add(small);
+  }
+  return pieces.filter(p => !gone.has(p));
 }
 
 /** Scale pieces in place by k (about the origin). */
 export function scalePieces(pieces, k) {
   for (const p of pieces) {
     p.w *= k; p.h *= k;
-    for (const q of p.pts) { q.x *= k; q.y *= k; if (q.c) q.c = q.c.map(v => v * k); }
+    for (const q of [p.pts, ...(p.cuts || [])].flat()) { q.x *= k; q.y *= k; if (q.c) q.c = q.c.map(v => v * k); }
   }
 }

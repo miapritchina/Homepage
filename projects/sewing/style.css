@@ -131,6 +131,10 @@ body[data-drawer]:not([data-drawer=""]) .split { margin-right: min(360px, 92vw);
 .hit { stroke: transparent; pointer-events: stroke; cursor: pointer; }
 .hit-fill { fill: transparent; cursor: move; }
 .corner { fill: var(--ink); pointer-events: none; }
+.gather { fill: none; stroke: var(--ink); opacity: 0.55; pointer-events: none; }
+.gather-t { fill: var(--ink); }
+.cord { stroke: var(--seal); fill: none; pointer-events: none; }
+.cord.on { stroke-dasharray: none; }
 .sg { stroke: var(--ink); }
 .sg.on { stroke: var(--seal); }
 .pt { fill: var(--card); stroke: var(--ink); pointer-events: none; }
@@ -201,8 +205,12 @@ details .field:last-child { border-bottom: 0; }
 .menu { position: fixed; margin: 0; inset: auto; padding: 6px; min-width: 220px; border: 1px solid var(--rule-strong); border-radius: 12px; background: var(--card); color: var(--ink); box-shadow: 0 10px 34px #0003; }
 .menu button { display: block; width: 100%; min-height: var(--tap); padding: 0 12px; text-align: left; background: none; border: 0; border-radius: 7px; }
 .menu button:hover { background: var(--paper-warm); }
+.menu button[aria-current] { color: var(--seal); }
 .menu hr { border: 0; border-top: 1px solid var(--rule); margin: 6px 0; }
 .toasts { position: fixed; left: 50%; top: max(120px, env(safe-area-inset-top)); transform: translateX(-50%); display: grid; gap: 8px; z-index: 20; pointer-events: none; width: max-content; max-width: 92vw; }
 .toast { padding: 10px 14px; background: var(--ink); color: var(--paper); border-radius: 10px; box-shadow: 0 8px 26px #0004; animation: toast 0.2s ease-out; }
 @keyframes toast { from { opacity: 0; transform: translateY(-6px); } }
 @media (prefers-reduced-motion: reduce) { .toast { animation: none; } .split { transition: none; } }
+
+.actions .lbl { font-size: 12px; opacity: 0.7; align-self: center; }
+.actions button[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink); }

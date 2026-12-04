@@ -46,7 +46,7 @@ export function assemble(garment, body, h = 2.2, cache = null) {
   const parts = [], stretch = [], bend = [];
   let count = 0;
   for (const piece of placed) {
-    const key = JSON.stringify([piece.pts, segs.get(piece.id), h]);
+    const key = JSON.stringify([piece.pts, piece.cuts, (piece.cords || []).map(c => [c.a, c.b]), segs.get(piece.id), h]);
     let mesh = cache?.get(piece.id);
     if (!mesh || mesh.key !== key) { mesh = meshPiece(piece, h, segs.get(piece.id)); mesh.key = key; cache?.set(piece.id, mesh); }
     parts.push({ id: piece.id, color: piece.color, start: count, n: mesh.xy.length / 2, mesh });
@@ -58,16 +58,26 @@ export function assemble(garment, body, h = 2.2, cache = null) {
     for (let i = 0; i < part.n; i++) { map(xy[i * 2], xy[i * 2 + 1], tmp); pos.set(tmp, (s + i) * 3); }
     // Flat rest lengths come from the 2D pattern, not from the wrapped position.
     const d = (a, b) => Math.hypot(xy[a * 2] - xy[b * 2], xy[a * 2 + 1] - xy[b * 2 + 1]);
-    const seen = new Map();
+    const seen = new Map(), at = new Map();
     for (let t = 0; t < tris.length; t += 3) {
       for (let k = 0; k < 3; k++) {
         const a = tris[t + k], b = tris[t + (k + 1) % 3], c = tris[t + (k + 2) % 3];
         const key = a < b ? a * 65536 + b : b * 65536 + a, other = seen.get(key);
-        if (other === undefined) { seen.set(key, c); stretch.push(s + a, s + b, d(a, b)); }
+        if (other === undefined) { seen.set(key, c); at.set(key, stretch.length + 2); stretch.push(s + a, s + b, d(a, b)); }
         else bend.push(s + other, s + c, d(other, c));
       }
     }
     part.tris = tris;
+    // Pull a row of vertices in: shorten the cloth between each neighbouring pair of them.
+    part.pull = (ids, ratio) => {
+      for (let k = 1; k < ids.length; k++) {
+        const a = ids[k - 1], b = ids[k], i = at.get(a < b ? a * 65536 + b : b * 65536 + a);
+        if (a === b) continue;
+        if (i !== undefined) stretch[i] *= ratio; else stretch.push(s + a, s + b, d(a, b) * ratio);
+      }
+    };
+    for (const e of edges(piece)) if (e.gather && part.mesh.rim[e.id]) part.pull(part.mesh.rim[e.id], e.gather);
+    (piece.cords || []).forEach((c, k) => { if (c.pull > 0 && c.pull < 1 && part.mesh.cords[k]) part.pull(part.mesh.cords[k], c.pull); });
   }
 
   const seamPairs = [], seams = [];
@@ -85,6 +95,7 @@ export function assemble(garment, body, h = 2.2, cache = null) {
       const i = A[ia], j = B[rev ? B.length - 1 - ib : ib];
       if (i !== j) { pairs.push(i, j); seamPairs.push(i, j); }
     }
+    if (sm.g > 0 && sm.g < 1) { pa.pull(ra, sm.g); pb.pull(rb, sm.g); }
     seams.push({ id: sm.id, color: sm.color, pairs, rev });
   }
   return { count, pos, parts, stretch: new Float32Array(stretch), bend: new Float32Array(bend), seamPairs: new Uint32Array(seamPairs), seams };

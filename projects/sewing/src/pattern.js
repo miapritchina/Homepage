@@ -2,7 +2,10 @@
 //
 // A piece is a closed outline of points in centimetres, y pointing down as on
 // screen. Each point may carry the control points of the curve that leaves it:
-//   { id, x, y, c?: [x1, y1] | [x1, y1, x2, y2], smooth?: true, en?: 'edge name' }
+//   { id, x, y, c?: [x1, y1] | [x1, y1, x2, y2], smooth?: true, en?: 'edge name',
+//     g?: gather ratio of the edge that starts here, dart?: 1 | 2 | 3 }
+// A piece may also have `cuts` (more closed outlines, inside the first) and
+// `cords` (drawstring lines: { a: [x, y], b: [x, y], pull: ratio }).
 // A sewing edge runs from one corner to the next; `smooth` points lie inside an edge.
 
 import Delaunator from '../vendor/delaunator.min.js';
@@ -20,6 +23,9 @@ function curvePoint(a, b, t) {
   return [u * u * u * a.x + 3 * u * u * t * c[0] + 3 * u * t * t * c[2] + t * t * t * b.x, u * u * u * a.y + 3 * u * u * t * c[1] + 3 * u * t * t * c[3] + t * t * t * b.y];
 }
 
+/** Every closed outline of a piece: the outer one first, then any cut-outs (diamond darts and other holes). */
+export const rings = piece => [piece.pts, ...(piece.cuts || [])];
+
 /** Indices of the corner points, in outline order. A piece with no corners gets one at point 0. */
 export function corners(piece) {
   const out = [];
@@ -27,35 +33,60 @@ export function corners(piece) {
   return out.length ? out : [0];
 }
 
-/** The sewing edges of a piece: { id (start point id), name, from, to, poly: [[x,y]...], length }. */
-export function edges(piece) {
-  const n = piece.pts.length, cs = corners(piece), out = [];
-  cs.forEach((start, k) => {
-    const end = cs[(k + 1) % cs.length];
-    const poly = [[piece.pts[start].x, piece.pts[start].y]];
-    let i = start;
-    do {
-      const a = piece.pts[i], b = piece.pts[(i + 1) % n], steps = a.c ? 20 : 1;
-      for (let s = 1; s <= steps; s++) poly.push(curvePoint(a, b, s / steps));
-      i = (i + 1) % n;
-    } while (i !== end);
-    let length = 0;
-    for (let j = 1; j < poly.length; j++) length += Math.hypot(poly[j][0] - poly[j - 1][0], poly[j][1] - poly[j - 1][1]);
-    const p = piece.pts[start];
-    out.push({ id: p.id, name: p.en || `edge ${k + 1}`, from: start, to: end, poly, length });
+/**
+ * The outline broken into sewing edges and into "chains", the straight runs between hard points.
+ *
+ * A dart or pleat on an edge is three points in a row marked dart: 1, 2, 3 (mouth, tip, mouth).
+ * Its two legs are edges of their own (sewn to each other), and the edge it sits on carries on
+ * across the mouth as if the dart were already closed, so it can still be sewn as one edge.
+ */
+function structure(piece) {
+  const edgeList = [], chains = [];
+  rings(piece).forEach((pts, r) => {
+    const n = pts.length, role = new Array(n).fill(0);
+    if (n >= 5) for (let i = 0; i < n; i++) if (pts[i].dart === 1 && pts[(i + 1) % n].dart === 2 && pts[(i + 2) % n].dart === 3) { role[i] = 1; role[(i + 1) % n] = 2; role[(i + 2) % n] = 3; }
+    let cs = [];
+    for (let i = 0; i < n; i++) if (!pts[i].smooth && !role[i]) cs.push(i);
+    if (!cs.length) cs = [Math.max(0, role.indexOf(0))];
+    const run = (i, poly) => { const a = pts[i], b = pts[(i + 1) % n], steps = a.c ? 20 : 1; for (let s = 1; s <= steps; s++) poly.push(curvePoint(a, b, s / steps)); };
+    const len = poly => { let L = 0; for (let j = 1; j < poly.length; j++) L += Math.hypot(poly[j][0] - poly[j - 1][0], poly[j][1] - poly[j - 1][1]); return L; };
+    cs.forEach((start, k) => {
+      const end = cs[(k + 1) % cs.length], p = pts[start];
+      const edge = { id: p.id, ring: r, name: p.en || (r ? 'dart' : `edge ${k + 1}`), from: start, to: end, poly: [], length: 0, gather: p.g > 0 && p.g < 1 ? p.g : null, chains: [] };
+      let part = [[p.x, p.y]], i = start, guard = 0;
+      const closePart = () => { const c = { edge: edge.id, ring: r, poly: part, length: len(part) }; chains.push(c); edge.chains.push(c); edge.poly.push(...part); edge.length += c.length; };
+      do {
+        if (role[i] === 1) {
+          closePart();
+          for (let leg = 0; leg < 2; leg++) {
+            const j = (i + leg) % n, poly = [[pts[j].x, pts[j].y]]; run(j, poly);
+            const c = { edge: pts[j].id, ring: r, poly, length: len(poly) };
+            chains.push(c);
+            edgeList.push({ id: pts[j].id, ring: r, name: 'dart', dart: true, from: j, to: (j + 1) % n, poly, length: c.length, gather: null, chains: [c] });
+          }
+          i = (i + 2) % n; part = [[pts[i].x, pts[i].y]];
+        } else { run(i, part); i = (i + 1) % n; }
+      } while (i !== end && ++guard < 5000);
+      closePart();
+      edgeList.push(edge);
+    });
   });
-  return out;
+  return { edges: edgeList, chains };
 }
+
+/** The sewing edges of a piece: { id (start point id), ring, name, from, to, poly: [[x,y]...], length, gather, dart? }. */
+export function edges(piece) { return structure(piece).edges; }
 
 export function edgeById(piece, id) { return edges(piece).find(e => e.id === id); }
 
-/** SVG path data for the whole outline, or for one stretch of it. */
-export function pathData(piece, from = 0, to = null) {
-  const n = piece.pts.length, f = v => +v.toFixed(2);
-  let d = `M${f(piece.pts[from].x)} ${f(piece.pts[from].y)}`, i = from;
+/** SVG path data for the whole piece (outline and cut-outs), or for one stretch of one outline. */
+export function pathData(piece, from = null, to = null, ring = 0) {
+  if (from === null) return rings(piece).map((_, r) => pathData(piece, 0, null, r)).join('');
+  const pts = rings(piece)[ring], n = pts.length, f = v => +v.toFixed(2);
+  let d = `M${f(pts[from].x)} ${f(pts[from].y)}`, i = from;
   const end = to === null ? from : to;
   do {
-    const a = piece.pts[i], b = piece.pts[(i + 1) % n];
+    const a = pts[i], b = pts[(i + 1) % n];
     if (!a.c) d += `L${f(b.x)} ${f(b.y)}`;
     else if (a.c.length === 2) d += `Q${f(a.c[0])} ${f(a.c[1])} ${f(b.x)} ${f(b.y)}`;
     else d += `C${f(a.c[0])} ${f(a.c[1])} ${f(a.c[2])} ${f(a.c[3])} ${f(b.x)} ${f(b.y)}`;
@@ -105,39 +136,70 @@ function distToRing(x, y, ring) {
   return best;
 }
 
+/** Is a point (in the piece's own coordinates) on the fabric: inside the outline and not in a cut-out? */
+export function onFabric(piece, x, y) {
+  const loops = rings(piece).map(() => []);
+  for (const c of structure(piece).chains) loops[c.ring].push(...c.poly);
+  return loops.every((l, r) => inside(x, y, l) === (r === 0));
+}
+
 /**
  * Triangulate a piece with roughly `h` cm between vertices.
  * `segs` maps an edge id to a forced number of segments (so two sewn edges match up).
- * Returns { xy: Float32Array, tris: Uint32Array, rim: { [edgeId]: number[] } }.
+ * Returns { xy, tris, rim: { [edgeId]: vertex ids along the edge }, cords: [vertex ids along each drawstring] }.
  */
 export function meshPiece(piece, h, segs = {}) {
-  const es = edges(piece), ring = [], rim = {};
+  const { edges: es, chains } = structure(piece), byId = new Map(es.map(e => [e.id, e]));
+  // How many segments each chain gets. An edge split by darts shares its count out between its parts.
   for (const e of es) {
-    const n = segs[e.id] || Math.max(1, Math.round(e.length / h));
-    const pts = resample(e.poly, n), ids = [];
-    for (let k = 0; k < n; k++) { ids.push(ring.length); ring.push(pts[k]); }
-    rim[e.id] = ids;
+    const N = Math.max(e.chains.length, segs[e.id] || Math.round(e.length / h));
+    let left = N;
+    e.chains.forEach((c, k) => { const rest = e.chains.length - 1 - k; c.n = rest ? Math.max(1, Math.min(left - rest, Math.round(N * c.length / (e.length || 1)))) : left; left -= c.n; });
   }
-  es.forEach((e, k) => rim[e.id].push(rim[es[(k + 1) % es.length].id][0]));
-  const pts = ring.map(p => p.slice());
+  const pts = [], loops = rings(piece).map(() => []), next = [];
+  for (const c of chains) {
+    const smp = resample(c.poly, c.n); c.ids = [];
+    for (let k = 0; k < c.n; k++) { c.ids.push(pts.length); loops[c.ring].push(pts.length); pts.push(smp[k]); }
+  }
+  for (const l of loops) l.forEach((v, k) => { next[v] = l[(k + 1) % l.length]; });
+  const rim = {};
+  for (const e of es) rim[e.id] = e.chains.flatMap(c => [...c.ids, next[c.ids[c.ids.length - 1]]]);
+  const nRim = pts.length, polys = loops.map(l => l.map(v => pts[v]));
+  const fabric = (x, y) => polys.every((l, r) => inside(x, y, l) === (r === 0));
+  const edgeDist = (x, y) => Math.min(...polys.map(l => distToRing(x, y, l)));
+
+  // Drawstrings: a row of vertices along each line, so the cloth can be pulled in along it.
+  const cords = [], cordSegs = [];
+  for (const cd of piece.cords || []) {
+    const [ax, ay] = cd.a, [bx, by] = cd.b, L = Math.hypot(bx - ax, by - ay), n = Math.max(2, Math.round(L / h));
+    let chain = [];
+    for (let k = 0; k <= n; k++) {
+      const x = ax + (bx - ax) * k / n, y = ay + (by - ay) * k / n;
+      if (fabric(x, y) && edgeDist(x, y) > h * 0.5) { chain.push(pts.length); pts.push([x, y]); }
+      else if (chain.length) break; // a drawstring stops at the first edge or cut it meets
+    }
+    cords.push(chain); cordSegs.push([[ax, ay], [bx, by]]);
+  }
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-  for (const [x, y] of ring) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+  for (const [x, y] of polys[0]) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
   const rowH = h * 0.866;
   for (let r = 0, y = y0 + rowH * 0.5; y < y1; y += rowH, r++) {
     for (let x = x0 + (r % 2 ? h * 0.5 : h * 0.25); x < x1; x += h) {
-      if (inside(x, y, ring) && distToRing(x, y, ring) > h * 0.55) pts.push([x, y]);
+      if (fabric(x, y) && edgeDist(x, y) > h * 0.55 && cordSegs.every(sg => distToRing(x, y, sg) > h * 0.6)) pts.push([x, y]);
     }
   }
   const flat = new Float64Array(pts.length * 2);
   pts.forEach((p, i) => { flat[i * 2] = p[0]; flat[i * 2 + 1] = p[1]; });
   const tri = new Delaunator(flat).triangles, keep = [];
+  // A side of a triangle may not cross open air: a notch, a dart or a cut-out.
+  const sideOk = (i, j) => (i < nRim && j < nRim && (next[i] === j || next[j] === i)) || fabric((pts[i][0] + pts[j][0]) / 2, (pts[i][1] + pts[j][1]) / 2);
   for (let t = 0; t < tri.length; t += 3) {
-    const a = pts[tri[t]], b = pts[tri[t + 1]], c = pts[tri[t + 2]];
+    const ia = tri[t], ib = tri[t + 1], ic = tri[t + 2], a = pts[ia], b = pts[ib], c = pts[ic];
     const area = Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) / 2;
     if (area < h * h * 0.002) continue;
-    if (inside((a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3, ring)) keep.push(tri[t], tri[t + 1], tri[t + 2]);
+    if (fabric((a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3) && sideOk(ia, ib) && sideOk(ib, ic) && sideOk(ic, ia)) keep.push(ia, ib, ic);
   }
-  return { xy: new Float32Array(flat), tris: new Uint32Array(keep), rim };
+  return { xy: new Float32Array(flat), tris: new Uint32Array(keep), rim, cords };
 }
 
 // ---------- starter pieces, drafted from the current body's measurements ----------
@@ -181,7 +243,8 @@ export function mirrored(piece) {
   const copy = JSON.parse(JSON.stringify(piece));
   copy.id = uid('p');
   copy.name = /left/i.test(piece.name) ? piece.name.replace(/left/i, s => s[0] === 'L' ? 'Right' : 'right') : /right/i.test(piece.name) ? piece.name.replace(/right/i, s => s[0] === 'R' ? 'Left' : 'left') : `${piece.name} (mirror)`;
-  for (const p of copy.pts) { p.x = fx(p.x); if (p.c) for (let i = 0; i < p.c.length; i += 2) p.c[i] = fx(p.c[i]); }
+  for (const pts of rings(copy)) for (const p of pts) { p.x = fx(p.x); if (p.c) for (let i = 0; i < p.c.length; i += 2) p.c[i] = fx(p.c[i]); }
+  for (const c of copy.cords || []) { c.a[0] = fx(c.a[0]); c.b[0] = fx(c.b[0]); }
   return copy;
 }
 
@@ -238,4 +301,15 @@ export function exampleDress(m) {
     seam(front, 5, sf, 1), seam(back, 5, sb, 1),
   ];
   return { id: uid('g'), name: 'Example dress', fabric: 'medium', pieces, seams };
+}
+
+/** The seams that close a cut-out as a dart: a diamond (4 corners) or an eye shape (2 corners). */
+export function cutSeams(piece, r) {
+  const es = edges(piece).filter(e => e.ring === r && !e.dart);
+  const pair = (a, b) => ({ a: { p: piece.id, e: a.id }, b: { p: piece.id, e: b.id }, rev: true });
+  if (es.length === 2) return [pair(es[0], es[1])];
+  if (es.length !== 4) return [];
+  const c = es.map(e => e.poly[0]), d = (i, j) => Math.hypot(c[i][0] - c[j][0], c[i][1] - c[j][1]);
+  // the two tips are the corners furthest apart
+  return d(0, 2) >= d(1, 3) ? [pair(es[0], es[3]), pair(es[1], es[2])] : [pair(es[0], es[1]), pair(es[2], es[3])];
 }

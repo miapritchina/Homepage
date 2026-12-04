@@ -1,8 +1,8 @@
 // Toile: application state, undo history, and the controls around the two views.
 
-import { FIELDS, MIA, STANDARD, statureOf, withStature } from './body.js';
+import { FIELDS, MIA, POSES, STANDARD, statureOf, withStature } from './body.js';
 import { FABRICS } from './cloth.js';
-import { PIECE_COLORS, SEAM_COLORS, STARTERS, bounds, edgeById, edges, exampleDress, mirrored, tidy, uid } from './pattern.js';
+import { PIECE_COLORS, SEAM_COLORS, STARTERS, bounds, cutSeams, edgeById, edges, exampleDress, mirrored, onFabric, rings, tidy, uid } from './pattern.js';
 import { importSvg, scalePieces } from './svgimport.js';
 import { autosave, store } from './store.js';
 import { reportError } from './telemetry.js';
@@ -21,18 +21,18 @@ const emptyGarment = () => ({ id: newId(), name: 'Untitled garment', fabric: 'me
 
 function initialDoc() {
   const saved = autosave.load();
-  if (saved && saved.garment && saved.mannequin && saved.mannequin.m) return saved;
-  return { v: 1, mannequin: { id: SEED_MIA, name: 'Mia', units: 'cm', m: { ...MIA } }, garment: emptyGarment() };
+  if (saved && saved.garment && saved.mannequin && saved.mannequin.m) { if (!POSES[saved.pose]) saved.pose = 'stand'; return saved; }
+  return { v: 1, pose: 'stand', mannequin: { id: SEED_MIA, name: 'Mia', units: 'cm', m: { ...MIA } }, garment: emptyGarment() };
 }
 
 const app = {
   doc: initialDoc(),
-  sel: { piece: null, pt: null, seg: null, seam: null },
+  sel: { piece: null, pt: null, seg: null, ring: 0, cord: null, seam: null },
   tool: 'move', pendingEdge: null, preview: null, body: null, meshSize: 2.2,
   piece: id => app.doc.garment.pieces.find(p => p.id === id) || null,
   snapLabel: id => app.body?.snaps.find(s => s.id === id)?.label || 'body',
   select(id) {
-    if (app.sel.piece !== id) { app.sel.pt = app.sel.seg = null; app.preview = null; }
+    if (app.sel.piece !== id) { app.sel.pt = app.sel.seg = app.sel.cord = null; app.sel.ring = 0; app.preview = null; }
     app.sel.piece = id; app.sel.seam = null;
     render();
   },
@@ -48,9 +48,7 @@ const app = {
     const a = app.pendingEdge; app.pendingEdge = null;
     if (a.p === pid && a.e === eid) return render();
     if (existing) { toast('That edge is already sewn. Remove its seam first.'); return render(); }
-    const used = new Set(g.seams.map(s => s.color));
-    const seam = { id: uid('s'), a, b: { p: pid, e: eid }, rev: null, color: SEAM_COLORS.find(c => !used.has(c)) || SEAM_COLORS[g.seams.length % SEAM_COLORS.length] };
-    g.seams.push(seam); app.sel.seam = seam.id; app.sel.piece = null;
+    const seam = addSeam(a, { p: pid, e: eid }, null); app.sel.seam = seam.id; app.sel.piece = null;
     app.commit();
   },
   previewAt(snapId) {
@@ -77,7 +75,7 @@ function pushHistory() {
 }
 function restore(s) {
   Object.assign(app.doc, JSON.parse(s));
-  app.sel = { piece: app.piece(app.sel.piece) ? app.sel.piece : null, pt: null, seg: null, seam: null };
+  app.sel = { piece: app.piece(app.sel.piece) ? app.sel.piece : null, pt: null, seg: null, ring: 0, cord: null, seam: null };
   app.pendingEdge = app.preview = null;
   autosave.save(app.doc); render();
 }
@@ -99,6 +97,20 @@ function seamInfo(seam) {
   const diff = Math.abs(ea.length - eb.length), rel = diff / Math.max(ea.length, eb.length);
   return { pa, pb, ea, eb, diff, rel, warn: rel > 0.1 && diff > 1.5, label: `${pa.name} ${ea.name} to ${pb.name} ${eb.name}` };
 }
+function addSeam(a, b, rev) {
+  const g = app.doc.garment, used = new Set(g.seams.map(s => s.color));
+  const seam = { id: uid('s'), a, b, rev, color: SEAM_COLORS.find(c => !used.has(c)) || SEAM_COLORS[g.seams.length % SEAM_COLORS.length] };
+  g.seams.push(seam);
+  return seam;
+}
+const sewn = (piece, edgeId) => app.doc.garment.seams.some(s => (s.a.p === piece.id && s.a.e === edgeId) || (s.b.p === piece.id && s.b.e === edgeId));
+/** Sew a cut-out closed as a dart, where its shape allows. Returns how many seams were added. */
+function sewCut(piece, r) {
+  const todo = cutSeams(piece, r).filter(s => !sewn(piece, s.a.e) && !sewn(piece, s.b.e));
+  for (const s of todo) addSeam(s.a, s.b, s.rev);
+  return todo.length;
+}
+const pullButtons = (act, cur) => '<span class="lbl">Pull in to</span>' + [[1, 'Off'], [0.85, '85%'], [0.7, '70%'], [0.55, '55%']].map(([v, l]) => `<button data-act="${act}" data-v="${v}" aria-pressed="${(cur > 0 && cur < 1 ? cur : 1) === v}">${l}</button>`).join('');
 /** Remove seams whose piece or edge no longer exists. */
 function pruneSeams() {
   const g = app.doc.garment;
@@ -168,6 +180,7 @@ function renderChrome() {
   $('simulate').classList.toggle('running', running);
   $('reset').disabled = !view3d.draped;
   for (const b of $('fabric').children) b.setAttribute('aria-pressed', b.dataset.fabric === g.fabric);
+  $('pose').textContent = `Pose: ${POSES[app.doc.pose].label}`;
   for (const b of $('tools').children) b.setAttribute('aria-pressed', b.dataset.tool === app.tool);
 
   // 2D hints and actions
@@ -177,23 +190,41 @@ function renderChrome() {
     hint = piece ? (piece.placement ? 'Drag to move the piece on the table.' : 'Now tap a point on the body to place this piece.') : 'Tap a piece to select it. Squares are 10 cm.';
     if (piece) acts = `<b>${esc(piece.name)}</b><button data-act="rename">Rename</button><button data-act="dup">Duplicate</button><button data-act="mirror">Mirror copy</button><label class="swatch" title="Colour"><input type="color" data-act="color" value="${esc(piece.color)}"></label><button data-act="del" class="danger">Delete</button>`;
   } else if (app.tool === 'edit') {
+    const r = piece ? app.sel.ring || 0 : 0, ring = piece && (rings(piece)[r] || piece.pts), cord = piece && app.sel.cord !== null && piece.cords?.[app.sel.cord];
+    const cutActs = () => (edges(piece).some(e => e.ring === r && sewn(piece, e.id)) ? '' : '<button data-act="cut-sew">Sew closed as a dart</button>') + '<button data-act="cut-del" class="danger">Delete cut-out</button>';
     if (!piece) hint = 'Tap a piece to reshape it.';
-    else if (app.sel.pt !== null && piece.pts[app.sel.pt]) {
-      const p = piece.pts[app.sel.pt];
-      hint = p.smooth ? 'A round point lies inside an edge.' : 'A square point is a corner: edges for sewing start and end at corners.';
-      acts = `<button data-act="pt-kind">${p.smooth ? 'Make corner' : 'Make smooth'}</button><button data-act="pt-del" class="danger"${piece.pts.length <= 3 ? ' disabled' : ''}>Delete point</button>`;
-    } else if (app.sel.seg !== null && piece.pts[app.sel.seg]) {
-      hint = 'Edge selected.';
-      acts = `<button data-act="seg-add">Add point here</button><button data-act="seg-curve">${piece.pts[app.sel.seg].c ? 'Make straight' : 'Make curved'}</button>`;
-    } else hint = 'Drag a point to move it. Tap an edge to add a point or curve it.';
+    else if (cord) {
+      hint = 'Drawstring. Drag its ends to move it. It pulls the fabric in along the line when you simulate.';
+      acts = pullButtons('cord-pull', cord.pull) + '<button data-act="cord-del" class="danger">Delete drawstring</button>';
+    } else if (app.sel.pt !== null && ring[app.sel.pt]) {
+      const p = ring[app.sel.pt];
+      if (p.dart) { hint = 'Dart point. Drag the tip or the two mouth points to change its length and width.'; acts = '<button data-act="dart-del" class="danger">Delete dart</button>'; }
+      else if (r) { hint = 'Point of a cut-out. Drag it to reshape the cut-out.'; acts = `<button data-act="pt-del" class="danger"${ring.length <= 3 ? ' disabled' : ''}>Delete point</button>${cutActs()}`; }
+      else {
+        hint = p.smooth ? 'A round point lies inside an edge.' : 'A square point is a corner: edges for sewing start and end at corners.';
+        acts = `<button data-act="pt-kind">${p.smooth ? 'Make corner' : 'Make smooth'}</button><button data-act="pt-del" class="danger"${ring.length <= 3 ? ' disabled' : ''}>Delete point</button>`;
+      }
+    } else if (app.sel.seg !== null && ring[app.sel.seg]) {
+      const a = ring[app.sel.seg], leg = a.dart === 1 || a.dart === 2;
+      hint = r ? 'Edge of a cut-out.' : leg ? 'Leg of a dart.' : 'Edge selected.';
+      acts = `<button data-act="seg-add">Add point here</button><button data-act="seg-curve">${a.c ? 'Make straight' : 'Make curved'}</button>`
+        + (r ? cutActs() : leg ? '<button data-act="dart-del" class="danger">Delete dart</button>' : '<button data-act="dart-add">Add dart</button><button data-act="pleat-add">Add pleat</button>');
+    } else {
+      hint = 'Drag a point to move it. Tap an edge to add a point, a dart or a pleat.';
+      acts = '<button data-act="diamond-add">Add diamond dart</button><button data-act="cord-add">Add drawstring</button>';
+    }
   } else if (app.tool === 'sew') {
     const seam = g.seams.find(s => s.id === app.sel.seam), info = seam && seamInfo(seam);
-    if (app.pendingEdge) { hint = 'Now tap the edge to sew it to.'; acts = '<button data-act="sew-cancel">Cancel</button>'; }
+    if (app.pendingEdge) {
+      const pe = app.piece(app.pendingEdge.p), ed = pe && edgeById(pe, app.pendingEdge.e);
+      hint = 'Now tap the edge to sew it to. Or gather this edge on its own, like elastic.';
+      acts = (ed && !ed.dart ? pullButtons('gather', ed.gather) : '') + '<button data-act="sew-cancel">Cancel</button>';
+    }
     else if (info) {
       const n = g.seams.indexOf(seam) + 1;
       hint = `Seam ${n}: ${info.label} (${fmt(info.ea.length)} and ${fmt(info.eb.length)}).`;
       acts = (info.warn && !seam.ok ? `<span class="warn">These edges differ by ${fmt(info.diff)}. The longer one will gather.</span><button data-act="seam-keep">Keep seam</button>` : '')
-        + `<button data-act="seam-flip">Reverse direction</button><button data-act="seam-del" class="danger">Remove seam</button>`;
+        + pullButtons('gather', seam.g) + `<button data-act="seam-flip">Reverse direction</button><button data-act="seam-del" class="danger">Remove seam</button>`;
     } else hint = 'Tap an edge, then the edge to sew it to. Tap a coloured edge to change its seam.';
   }
   $('hint2d').textContent = hint;
@@ -215,23 +246,83 @@ function renderChrome() {
   bar($('actions3d'), a3);
 }
 
+/** A copy of a piece keeps the seams that join the piece to itself: its darts, pleats and tube seams. */
+function copyOwnSeams(from, to) {
+  for (const s of app.doc.garment.seams.filter(q => q.a.p === from.id && q.b.p === from.id)) {
+    const seam = addSeam({ p: to.id, e: s.a.e }, { p: to.id, e: s.b.e }, s.rev);
+    if (s.g) seam.g = s.g;
+  }
+}
+
 function act(name, target) {
   const g = app.doc.garment, piece = app.piece(app.sel.piece), seam = g.seams.find(s => s.id === app.sel.seam);
-  const pl = piece && piece.placement;
+  const pl = piece && piece.placement, ring = piece && (rings(piece)[app.sel.ring || 0] || piece.pts);
   switch (name) {
     case 'rename': return askText('Rename piece', 'Name', piece.name).then(v => { if (v) { piece.name = v; app.commit(); } });
-    case 'dup': { const c = clone(piece); c.id = uid('p'); c.name = `${piece.name} copy`; c.placement = null; return addPieces([c]); }
+    case 'dup': { const c = clone(piece); c.id = uid('p'); c.name = `${piece.name} copy`; c.placement = null; copyOwnSeams(piece, c); return addPieces([c]); }
     case 'del': return removePiece(piece.id);
     case 'color': piece.color = target.value; return app.commit();
     case 'mirror': {
       const c = mirrored(piece);
       if (pl) { const sn = app.body.snaps.find(s => s.id === pl.snap); c.placement = { ...pl, snap: sn ? sn.mirror : pl.snap, du: -(pl.du || 0), rot: -(pl.rot || 0) }; }
+      copyOwnSeams(piece, c);
       return addPieces([c]);
     }
-    case 'pt-kind': { const p = piece.pts[app.sel.pt]; if (p.smooth) delete p.smooth; else p.smooth = true; pruneSeams(); return app.commit(); }
-    case 'pt-del': piece.pts.splice(app.sel.pt, 1); app.sel.pt = null; pruneSeams(); return app.commit();
+    case 'pt-kind': { const p = ring[app.sel.pt]; if (p.smooth) delete p.smooth; else p.smooth = true; pruneSeams(); return app.commit(); }
+    case 'pt-del': ring.splice(app.sel.pt, 1); app.sel.pt = null; pruneSeams(); return app.commit();
+    case 'dart-add': case 'pleat-add': {
+      const pleat = name === 'pleat-add', i = app.sel.seg, a = ring[i], b = ring[(i + 1) % ring.length];
+      const ex = b.x - a.x, ey = b.y - a.y, L = Math.hypot(ex, ey);
+      if (a.c || L < 4) return toast('Make this edge straight, and at least 4 cm long, before adding a dart or pleat to it.');
+      const tap = app.sel.tapAt, w = Math.min(pleat ? 4 : 3, L * 0.4), lim = (w / 2 + 0.5) / L;
+      const t = Math.max(lim, Math.min(1 - lim, tap ? ((tap[0] - piece.pos.x - a.x) * ex + (tap[1] - piece.pos.y - a.y) * ey) / (L * L) : 0.5));
+      const mx = a.x + ex * t, my = a.y + ey * t, ux = ex / L, uy = ey / L;
+      let nx = -uy, ny = ux, depth = 0;
+      if (!onFabric(piece, mx + nx * 0.4, my + ny * 0.4)) { nx = -nx; ny = -ny; }
+      if (!pleat) { depth = 2; while (depth < 9 && onFabric(piece, mx + nx * (depth + 2.5), my + ny * (depth + 2.5))) depth += 0.5; }
+      const mk = (x, y, dart) => ({ id: piece.nextPt++, x: Math.round(x * 4) / 4, y: Math.round(y * 4) / 4, dart });
+      const A = mk(mx - ux * w / 2, my - uy * w / 2, 1), P = mk(mx + nx * depth, my + ny * depth, 2), B = mk(mx + ux * w / 2, my + uy * w / 2, 3);
+      if (pleat) { P.x = mx; P.y = my; }
+      ring.splice(i + 1, 0, A, P, B);
+      addSeam({ p: piece.id, e: A.id }, { p: piece.id, e: P.id }, true);
+      app.sel.seg = null; app.sel.pt = i + 2;
+      return app.commit();
+    }
+    case 'dart-del': {
+      const n = ring.length, i = app.sel.pt !== null ? app.sel.pt : app.sel.seg, d = ring[i].dart, first = (i - (d - 1) + n) % n;
+      const gone = new Set([0, 1, 2].map(k => ring[(first + k) % n].id));
+      ring.splice(0, n, ...ring.filter(p => !gone.has(p.id)));
+      app.sel.pt = app.sel.seg = null; pruneSeams(); return app.commit();
+    }
+    case 'diamond-add': {
+      const b = bounds(piece), tap = app.sel.tapAt, lx = tap ? tap[0] - piece.pos.x : NaN, ly = tap ? tap[1] - piece.pos.y : NaN;
+      const [cx, cy] = tap && onFabric(piece, lx, ly) ? [Math.round(lx), Math.round(ly)] : [Math.round(b.cx), Math.round(b.cy)];
+      const hh = Math.max(3, Math.min(7, b.h * 0.2)), mk = (x, y) => ({ id: piece.nextPt++, x, y });
+      (piece.cuts ||= []).push([mk(cx, cy - hh), mk(cx + 1.5, cy), mk(cx, cy + hh), mk(cx - 1.5, cy)]);
+      sewCut(piece, piece.cuts.length);
+      app.sel.ring = piece.cuts.length; app.sel.pt = 0; app.sel.seg = app.sel.cord = null;
+      return app.commit();
+    }
+    case 'cut-sew': if (!sewCut(piece, app.sel.ring)) toast('Only a cut-out with two or four corners can be closed in one go. Use the Sew tool to join the others edge by edge.'); return app.commit();
+    case 'cut-del': piece.cuts.splice(app.sel.ring - 1, 1); if (!piece.cuts.length) delete piece.cuts; app.sel.ring = 0; app.sel.pt = app.sel.seg = null; pruneSeams(); return app.commit();
+    case 'cord-add': {
+      const b = bounds(piece), tap = app.sel.tapAt, ly = tap ? tap[1] - piece.pos.y : NaN, y = ly > b.y0 + 1 && ly < b.y1 - 1 ? Math.round(ly) : Math.round(b.cy);
+      (piece.cords ||= []).push({ a: [Math.round(b.x0), y], b: [Math.round(b.x1), y], pull: 0.7 });
+      app.sel.cord = piece.cords.length - 1; app.sel.pt = app.sel.seg = null;
+      return app.commit();
+    }
+    case 'cord-pull': piece.cords[app.sel.cord].pull = +target.dataset.v; return app.commit();
+    case 'cord-del': piece.cords.splice(app.sel.cord, 1); if (!piece.cords.length) delete piece.cords; app.sel.cord = null; return app.commit();
+    case 'gather': {
+      const v = +target.dataset.v;
+      if (app.pendingEdge) {
+        const pe = app.piece(app.pendingEdge.p), pt = pe && rings(pe).flat().find(q => q.id === app.pendingEdge.e);
+        if (pt) { if (v < 1) pt.g = v; else delete pt.g; }
+      } else if (seam) { if (v < 1) seam.g = v; else delete seam.g; }
+      return app.commit();
+    }
     case 'seg-add': {
-      const i = app.sel.seg, a = piece.pts[i], b = piece.pts[(i + 1) % piece.pts.length], np = { id: piece.nextPt++, smooth: true };
+      const i = app.sel.seg, a = ring[i], b = ring[(i + 1) % ring.length], np = { id: piece.nextPt++, smooth: true };
       if (!a.c) { np.x = (a.x + b.x) / 2; np.y = (a.y + b.y) / 2; }
       else if (a.c.length === 2) { // split a quadratic curve at its middle
         const [cx, cy] = a.c, l = [(a.x + cx) / 2, (a.y + cy) / 2], r = [(cx + b.x) / 2, (cy + b.y) / 2];
@@ -241,10 +332,11 @@ function act(name, target) {
         const p01 = m([a.x, a.y], [x1, y1]), p12 = m([x1, y1], [x2, y2]), p23 = m([x2, y2], [b.x, b.y]), p012 = m(p01, p12), p123 = m(p12, p23), mid = m(p012, p123);
         np.x = mid[0]; np.y = mid[1]; a.c = [...p01, ...p012]; np.c = [...p123, ...p23];
       }
-      piece.pts.splice(i + 1, 0, np); app.sel.seg = null; app.sel.pt = i + 1; return app.commit();
+      if (a.dart === 1 || a.dart === 2) return toast('A dart leg cannot take extra points. Curve it instead.');
+      ring.splice(i + 1, 0, np); app.sel.seg = null; app.sel.pt = i + 1; return app.commit();
     }
     case 'seg-curve': {
-      const i = app.sel.seg, a = piece.pts[i], b = piece.pts[(i + 1) % piece.pts.length];
+      const i = app.sel.seg, a = ring[i], b = ring[(i + 1) % ring.length];
       if (a.c) delete a.c; else a.c = [(a.x + b.x) / 2 + (b.y - a.y) * 0.12, (a.y + b.y) / 2 - (b.x - a.x) * 0.12];
       return app.commit();
     }
@@ -418,14 +510,21 @@ function validGarment(g) {
   if (!g || !Array.isArray(g.pieces) || !Array.isArray(g.seams) || g.pieces.length > 200) return false;
   for (const p of g.pieces) {
     if (!p || !id(p.id) || !Array.isArray(p.pts) || p.pts.length < 2 || p.pts.length > 2000 || !p.pos || !num(p.pos.x) || !num(p.pos.y)) return false;
-    if (!p.pts.every(q => q && num(q.x) && num(q.y) && Number.isInteger(q.id) && (!q.c || (Array.isArray(q.c) && (q.c.length === 2 || q.c.length === 4) && q.c.every(num))))) return false;
+    const okPt = q => q && num(q.x) && num(q.y) && Number.isInteger(q.id) && (!q.c || (Array.isArray(q.c) && (q.c.length === 2 || q.c.length === 4) && q.c.every(num)));
+    if (!p.pts.every(okPt)) return false;
+    if (p.cuts !== undefined && !(Array.isArray(p.cuts) && p.cuts.length <= 40 && p.cuts.every(c => Array.isArray(c) && c.length >= 2 && c.length <= 400 && c.every(okPt)))) return false;
+    const all = [p.pts, ...(p.cuts || [])].flat();
+    if (new Set(all.map(q => q.id)).size !== all.length) return false;
+    for (const q of all) { if (![1, 2, 3].includes(q.dart)) delete q.dart; if (!(num(q.g) && q.g >= 0.3 && q.g < 1)) delete q.g; if (q.en !== undefined) q.en = String(q.en).slice(0, 30); }
+    p.cords = (Array.isArray(p.cords) ? p.cords : []).filter(c => c && [c.a, c.b].every(v => Array.isArray(v) && v.length === 2 && v.every(num))).slice(0, 20).map(c => ({ a: c.a, b: c.b, pull: num(c.pull) ? Math.max(0.3, Math.min(1, c.pull)) : 1 }));
+    if (!p.cords.length) delete p.cords;
     p.name = String(p.name || 'Piece').slice(0, 60); p.color = colour(p.color) || PIECE_COLORS[0];
-    p.nextPt = Math.max(...p.pts.map(q => q.id)) + 1;
+    p.nextPt = Math.max(...all.map(q => q.id)) + 1;
     const pl = p.placement;
     if (pl && !(typeof pl.snap === 'string' && [pl.du, pl.dv, pl.rot, pl.offset].every(v => v === undefined || num(v)))) p.placement = null;
   }
   g.seams = g.seams.filter(s => s && id(s.id) && s.a && s.b && id(s.a.p) && id(s.b.p) && Number.isInteger(s.a.e) && Number.isInteger(s.b.e));
-  for (const s of g.seams) { s.color = colour(s.color) || SEAM_COLORS[0]; s.rev = s.rev === true || s.rev === false ? s.rev : null; }
+  for (const s of g.seams) { s.color = colour(s.color) || SEAM_COLORS[0]; s.rev = s.rev === true || s.rev === false ? s.rev : null; if (!(num(s.g) && s.g >= 0.3 && s.g < 1)) delete s.g; }
   g.name = String(g.name || 'Untitled garment').slice(0, 60);
   g.fabric = FABRICS[g.fabric] ? g.fabric : 'medium';
   if (!id(g.id)) g.id = newId();
@@ -477,7 +576,22 @@ $('add-piece').addEventListener('click', e => {
   menu.style.left = `${Math.max(8, Math.min(r.left, innerWidth - 240))}px`; menu.style.top = `${r.bottom + 6}px`;
   menu.showPopover();
 });
+$('pose').addEventListener('click', e => {
+  menu.innerHTML = Object.entries(POSES).map(([k, p]) => `<button data-pose="${k}"${k === app.doc.pose ? ' aria-current="true"' : ''}>${p.label}</button>`).join('');
+  const r = e.currentTarget.getBoundingClientRect();
+  menu.style.left = `${Math.max(8, Math.min(r.left, innerWidth - 240))}px`; menu.style.top = `${r.bottom + 6}px`;
+  menu.showPopover();
+});
 menu.addEventListener('click', async e => {
+  const pose = e.target.closest('button')?.dataset.pose;
+  if (pose) {
+    menu.hidePopover();
+    if (pose === app.doc.pose) return;
+    const was = view3d.draped;
+    app.doc.pose = pose; app.preview = null; autosave.save(app.doc); render();
+    if (was) toast('The body moved, so the drape starts again. Press Simulate.');
+    return;
+  }
   const k = e.target.closest('button')?.dataset.starter; if (!k) return;
   menu.hidePopover();
   if (k === 'svg') return $('file-svg').click();
@@ -510,6 +624,9 @@ $('file-svg').addEventListener('change', async e => {
     scalePieces(pieces, real / big.w);
     for (const p of pieces) { delete p.w; delete p.h; }
     addPieces(pieces);
+    let darts = 0;
+    for (const p of pieces) (p.cuts || []).forEach((_, k) => { darts += sewCut(p, k + 1) ? 1 : 0; });
+    if (darts) { app.commit(); toast(`${darts} ${darts === 1 ? 'cut-out was' : 'cut-outs were'} sewn closed as ${darts === 1 ? 'a dart' : 'darts'}.`); }
     toast(`Added ${pieces.length} ${pieces.length === 1 ? 'piece' : 'pieces'} from ${file.name}.`);
   } catch (err) { toast(err.message || 'That SVG could not be read.'); }
 });
@@ -518,7 +635,7 @@ $('file-svg').addEventListener('change', async e => {
 
 $('fabric').innerHTML = Object.entries(FABRICS).map(([k, f]) => `<button data-fabric="${k}" title="${f.hint}">${f.label}</button>`).join('');
 $('fabric').addEventListener('click', e => { const k = e.target.dataset.fabric; if (!k) return; app.doc.garment.fabric = k; view3d.setFabric(k); app.commit(); });
-$('tools').addEventListener('click', e => { const t = e.target.dataset.tool; if (!t) return; app.tool = t; app.pendingEdge = null; app.sel.pt = app.sel.seg = null; if (t !== 'sew') app.sel.seam = null; render(); });
+$('tools').addEventListener('click', e => { const t = e.target.dataset.tool; if (!t) return; app.tool = t; app.pendingEdge = null; app.sel.pt = app.sel.seg = app.sel.cord = null; if (t !== 'sew') app.sel.seam = null; render(); });
 $('views').addEventListener('click', e => { if (e.target.dataset.view) view3d.setView(e.target.dataset.view); });
 $('undo').addEventListener('click', undo); $('redo').addEventListener('click', redo);
 $('simulate').addEventListener('click', () => {

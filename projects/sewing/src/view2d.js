@@ -2,7 +2,7 @@
 // Pan with one finger on the mat, pinch to zoom. What a tap or drag on a piece
 // does depends on the tool: Move, Shape (edit points) or Sew (join edges).
 
-import { bounds, edges, pathData } from './pattern.js';
+import { bounds, edges, pathData, rings } from './pattern.js';
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -39,49 +39,66 @@ export function createView2D(app, svg) {
     for (const p of order) {
       const sel = p.id === app.sel.piece, es = edges(p), b = bounds(p);
       h += `<g transform="translate(${f(p.pos.x)} ${f(p.pos.y)})">`;
-      h += `<path class="piece${sel ? ' sel' : ''}${p.placement ? ' placed' : ''}" d="${pathData(p)}" fill="${esc(p.color)}" stroke-width="${px(sel ? 2 : 1.25)}" data-h="piece" data-piece="${p.id}"/>`;
+      h += `<path class="piece${sel ? ' sel' : ''}${p.placement ? ' placed' : ''}" d="${pathData(p)}" fill-rule="evenodd" fill="${esc(p.color)}" stroke-width="${px(sel ? 2 : 1.25)}" data-h="piece" data-piece="${p.id}"/>`;
       const fs = px(12);
       const roomy = b.w * k > p.name.length * 7.6 + 8;
       if (roomy || sel) h += `<text class="label" x="${f(b.cx)}" y="${f(b.cy)}" font-size="${fs}">${esc(p.name)}</text>`;
       if (p.placement && roomy) h += `<text class="label sub" x="${f(b.cx)}" y="${f(b.cy + fs * 1.35)}" font-size="${px(10)}">on ${esc(app.snapLabel(p.placement.snap))}</text>`;
       for (const e of es) {
-        const d = pathData(p, e.from, e.to), so = seamOf.get(`${p.id}:${e.id}`);
+        const d = pathData(p, e.from, e.to, e.ring), so = seamOf.get(`${p.id}:${e.id}`), pull = e.gather || (so && so.seam.g > 0 && so.seam.g < 1 ? so.seam.g : null);
         const pend = app.pendingEdge && app.pendingEdge.p === p.id && app.pendingEdge.e === e.id;
         if (so) {
           const on = app.sel.seam === so.seam.id, mid = e.poly[e.poly.length >> 1];
           h += `<path class="seam${on ? ' on' : ''}" d="${d}" stroke="${esc(so.seam.color)}" stroke-width="${px(on ? 7 : 4)}"/>`;
           if (k > 2.4) h += `<circle class="seam-n" cx="${f(mid[0])}" cy="${f(mid[1])}" r="${px(8)}" fill="${esc(so.seam.color)}"/><text class="seam-t" x="${f(mid[0])}" y="${f(mid[1])}" font-size="${px(10)}">${so.n}</text>`;
         }
+        if (pull) {
+          const q = e.poly[Math.max(1, e.poly.length >> 2)];
+          h += `<path class="gather" d="${d}" stroke-width="${px(9)}" stroke-dasharray="${px(2)} ${px(5)}"/>`;
+          if (k > 2.4) h += `<text class="label sub gather-t" x="${f(q[0])}" y="${f(q[1])}" font-size="${px(10)}">${Math.round(pull * 100)}%</text>`;
+        }
         if (pend) h += `<path class="pending" d="${d}" stroke-width="${px(6)}"/>`;
         if (app.tool === 'sew') h += `<path class="hit" d="${d}" stroke-width="${px(30)}" data-h="edge" data-piece="${p.id}" data-edge="${e.id}"/>`;
       }
       if (app.tool === 'sew') for (const e of es) h += `<circle class="corner" cx="${f(e.poly[0][0])}" cy="${f(e.poly[0][1])}" r="${px(3.5)}"/>`;
-      if (app.tool === 'edit' && sel) {
-        const n = p.pts.length;
-        p.pts.forEach((a, i) => {
-          const on = app.sel.seg === i;
-          h += `<path class="sg${on ? ' on' : ''}" d="${pathData(p, i, (i + 1) % n)}" stroke-width="${px(on ? 4 : 2)}"/>`;
-          h += `<path class="hit" d="${pathData(p, i, (i + 1) % n)}" stroke-width="${px(28)}" data-h="seg" data-piece="${p.id}" data-i="${i}"/>`;
+      (p.cords || []).forEach((c, ci) => {
+        const on = sel && app.sel.cord === ci;
+        h += `<line class="cord${on ? ' on' : ''}" x1="${f(c.a[0])}" y1="${f(c.a[1])}" x2="${f(c.b[0])}" y2="${f(c.b[1])}" stroke-width="${px(on ? 3 : 2)}" stroke-dasharray="${px(7)} ${px(5)}"/>`;
+        if (k > 2.4) h += `<text class="label sub gather-t" x="${f(c.a[0] + (c.b[0] - c.a[0]) * 0.5)}" y="${f(c.a[1] + (c.b[1] - c.a[1]) * 0.5 - px(22))}" font-size="${px(10)}">drawstring ${c.pull < 1 ? Math.round(c.pull * 100) + '%' : 'loose'}</text>`;
+        if (app.tool === 'edit' && sel) {
+          h += `<line class="hit" x1="${f(c.a[0])}" y1="${f(c.a[1])}" x2="${f(c.b[0])}" y2="${f(c.b[1])}" stroke-width="${px(26)}" data-h="cord" data-piece="${p.id}" data-i="${ci}"/>`;
+          [c.a, c.b].forEach((q, end) => {
+            h += `<circle class="ctl" cx="${f(q[0])}" cy="${f(q[1])}" r="${px(7)}" stroke-width="${px(1.5)}"/><circle class="hit-fill" cx="${f(q[0])}" cy="${f(q[1])}" r="${px(22)}" data-h="cordend" data-piece="${p.id}" data-i="${ci}" data-end="${end}"/>`;
+          });
+        }
+      });
+      if (app.tool === 'edit' && sel) rings(p).forEach((pts, r) => {
+        const n = pts.length, cur = (app.sel.ring || 0) === r;
+        pts.forEach((a, i) => {
+          const on = cur && app.sel.seg === i, d = pathData(p, i, (i + 1) % n, r);
+          h += `<path class="sg${on ? ' on' : ''}" d="${d}" stroke-width="${px(on ? 4 : 2)}"/>`;
+          h += `<path class="hit" d="${d}" stroke-width="${px(28)}" data-h="seg" data-piece="${p.id}" data-r="${r}" data-i="${i}"/>`;
         });
-        p.pts.forEach((a, i) => {
+        pts.forEach((a, i) => {
           if (!a.c) return;
-          const nb = p.pts[(i + 1) % n];
+          const nb = pts[(i + 1) % n];
           for (let c = 0; c < a.c.length; c += 2) {
             const from = c === 0 && a.c.length === 4 ? a : c === 2 ? nb : null;
             if (from) h += `<line class="arm" x1="${f(from.x)}" y1="${f(from.y)}" x2="${f(a.c[c])}" y2="${f(a.c[c + 1])}" stroke-width="${px(1)}"/>`;
             else h += `<path class="arm" d="M${f(a.x)} ${f(a.y)}L${f(a.c[0])} ${f(a.c[1])}L${f(nb.x)} ${f(nb.y)}" stroke-width="${px(1)}"/>`;
             h += `<circle class="ctl" cx="${f(a.c[c])}" cy="${f(a.c[c + 1])}" r="${px(6)}" stroke-width="${px(1.5)}"/>`;
-            h += `<circle class="hit-fill" cx="${f(a.c[c])}" cy="${f(a.c[c + 1])}" r="${px(20)}" data-h="ctl" data-piece="${p.id}" data-i="${i}" data-c="${c}"/>`;
+            h += `<circle class="hit-fill" cx="${f(a.c[c])}" cy="${f(a.c[c + 1])}" r="${px(20)}" data-h="ctl" data-piece="${p.id}" data-r="${r}" data-i="${i}" data-c="${c}"/>`;
           }
         });
-        p.pts.forEach((a, i) => {
-          const on = app.sel.pt === i, s = px(on ? 9 : 7);
+        pts.forEach((a, i) => {
+          const on = cur && app.sel.pt === i, s = px(on ? 9 : 7);
           h += a.smooth
             ? `<circle class="pt${on ? ' on' : ''}" cx="${f(a.x)}" cy="${f(a.y)}" r="${s}" stroke-width="${px(1.5)}"/>`
+            : a.dart ? `<path class="pt${on ? ' on' : ''}" d="M${f(a.x)} ${f(a.y - s * 1.3)}L${f(a.x + s * 1.3)} ${f(a.y)}L${f(a.x)} ${f(a.y + s * 1.3)}L${f(a.x - s * 1.3)} ${f(a.y)}Z" stroke-width="${px(1.5)}"/>`
             : `<rect class="pt${on ? ' on' : ''}" x="${f(a.x - s)}" y="${f(a.y - s)}" width="${f(s * 2)}" height="${f(s * 2)}" stroke-width="${px(1.5)}"/>`;
-          h += `<circle class="hit-fill" cx="${f(a.x)}" cy="${f(a.y)}" r="${px(22)}" data-h="pt" data-piece="${p.id}" data-i="${i}"/>`;
+          h += `<circle class="hit-fill" cx="${f(a.x)}" cy="${f(a.y)}" r="${px(22)}" data-h="pt" data-piece="${p.id}" data-r="${r}" data-i="${i}"/>`;
         });
-      }
+      });
       h += '</g>';
     }
     svg.innerHTML = h;
@@ -109,9 +126,14 @@ export function createView2D(app, svg) {
     if (!piece) return;
     if (d.h === 'piece') { drag.kind = 'piece'; drag.piece = piece; drag.px = piece.pos.x; drag.py = piece.pos.y; }
     else if (d.h === 'pt') {
-      drag.kind = 'pt'; drag.piece = piece; drag.i = +d.i; drag.orig = JSON.stringify(piece.pts);
-      app.sel.pt = +d.i; app.sel.seg = null; app.touch();
-    } else if (d.h === 'ctl') { drag.kind = 'ctl'; drag.piece = piece; drag.i = +d.i; drag.c = +d.c; drag.orig = JSON.stringify(piece.pts); }
+      drag.kind = 'pt'; drag.piece = piece; drag.i = +d.i; drag.pts = rings(piece)[+d.r]; drag.orig = JSON.stringify(drag.pts);
+      app.sel.pt = +d.i; app.sel.ring = +d.r; app.sel.seg = app.sel.cord = null; app.touch();
+    } else if (d.h === 'ctl') { drag.kind = 'ctl'; drag.piece = piece; drag.i = +d.i; drag.c = +d.c; drag.pts = rings(piece)[+d.r]; drag.orig = JSON.stringify(drag.pts); }
+    else if (d.h === 'cordend') {
+      const c = piece.cords[+d.i];
+      drag.kind = 'cordend'; drag.piece = piece; drag.q = +d.end ? c.b : c.a; drag.orig = drag.q.slice();
+      app.sel.cord = +d.i; app.sel.pt = app.sel.seg = null; app.touch();
+    } else if (d.h === 'cord') { drag.kind = 'tap'; }
     else if (d.h === 'seg' || d.h === 'edge') { drag.kind = 'tap'; }
   });
 
@@ -140,8 +162,10 @@ export function createView2D(app, svg) {
     if (drag.kind === 'piece') {
       if (app.sel.piece !== drag.piece.id) app.select(drag.piece.id);
       drag.piece.pos.x = Math.round((drag.px + dx) * 2) / 2; drag.piece.pos.y = Math.round((drag.py + dy) * 2) / 2;
+    } else if (drag.kind === 'cordend') {
+      drag.q[0] = Math.round((drag.orig[0] + dx) * 4) / 4; drag.q[1] = Math.round((drag.orig[1] + dy) * 4) / 4;
     } else {
-      const o = JSON.parse(drag.orig), pts = drag.piece.pts, n = pts.length, sx = Math.round(dx * 4) / 4, sy = Math.round(dy * 4) / 4;
+      const o = JSON.parse(drag.orig), pts = drag.pts, n = pts.length, sx = Math.round(dx * 4) / 4, sy = Math.round(dy * 4) / 4;
       if (drag.kind === 'pt') {
         const i = drag.i, pi = (i - 1 + n) % n;
         pts[i].x = o[i].x + sx; pts[i].y = o[i].y + sy;
@@ -176,8 +200,9 @@ export function createView2D(app, svg) {
       if (best) app.tapEdge(best[0], best[1]);
       else { app.pendingEdge = null; app.select(t.h === 'piece' ? t.piece : null); }
     }
-    else if (t.h === 'seg') { app.sel.piece = t.piece; app.sel.seg = +t.i; app.sel.pt = null; app.sel.tapAt = [d.wx, d.wy]; app.touch(); }
-    else if (t.h === 'piece') app.select(t.piece);
+    else if (t.h === 'seg') { app.sel.piece = t.piece; app.sel.seg = +t.i; app.sel.ring = +t.r; app.sel.pt = app.sel.cord = null; app.sel.tapAt = [d.wx, d.wy]; app.touch(); }
+    else if (t.h === 'cord') { app.sel.piece = t.piece; app.sel.cord = +t.i; app.sel.pt = app.sel.seg = null; app.touch(); }
+    else if (t.h === 'piece') { app.sel.pt = app.sel.seg = app.sel.cord = null; app.sel.tapAt = [d.wx, d.wy]; app.select(t.piece); }
     else app.select(null);
   };
   svg.addEventListener('pointerup', up);

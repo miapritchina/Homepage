@@ -38,6 +38,23 @@ npx http-server ..   # then open /sewing/
 
 Without Supabase, saved items live in this browser on this device only.
 
+## Darts, pleats, gathers and poses
+
+- **Dart or pleat on an edge**: Shape tool, tap a straight edge, then **Add dart** or
+  **Add pleat**. The edge can still be sewn as one edge; the dart closes itself.
+- **Diamond dart**: Shape tool, tap a piece, then **Add diamond dart**. In an SVG,
+  any closed shape drawn inside a piece is imported as a cut-out; cut-outs with two
+  or four corners are sewn closed as darts straight away.
+- **Gathers**: Sew tool, tap an edge or a seam and pick **Pull in to** 85, 70 or 55%.
+  Sewing a long edge to a shorter one also gathers the long one.
+- **Drawstring**: Shape tool, tap a piece, then **Add drawstring**. Drag the ends of
+  the line, and pick how far it pulls in. Put one on each piece it should run through.
+- **Pose**: Standing, T-pose, Arms up or Sitting (on a flat stool with no back), from
+  the Pose button above the body. Changing pose starts the drape again.
+
+Gathers and drawstrings shorten the cloth along a line; the folds they make are only
+as fine as the cloth mesh (about 2 cm).
+
 ## Supabase (optional: the same saved items on every device)
 
 There is no sign-in. Each browser makes a long random library key and sends it

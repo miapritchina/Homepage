@@ -21,6 +21,8 @@ export function createView3D(app, { canvas, markers: markerBox }) {
   scene.add(bodyMesh);
   const floor = new THREE.Mesh(new THREE.CircleGeometry(46, 64), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.07 }));
   floor.rotation.x = -Math.PI / 2; floor.position.y = -0.05; scene.add(floor);
+  const seatMesh = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 48), new THREE.MeshBasicMaterial({ color: 0x1f7a8c, transparent: true, opacity: 0.16, depthWrite: false }));
+  seatMesh.visible = false; scene.add(seatMesh);
   const clothGroup = new THREE.Group(); scene.add(clothGroup);
   const threads = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ vertexColors: true }));
   threads.frustumCulled = false; scene.add(threads);
@@ -68,7 +70,7 @@ export function createView3D(app, { canvas, markers: markerBox }) {
     if (!drag) return;
     if (drag.kind === 'tug') {
       ray.setFromCamera(pointerNdc(e), camera);
-      if (ray.ray.intersectPlane(drag.plane, v3)) cloth.grab(drag.index, v3.x, Math.max(1, v3.y), v3.z);
+      if (ray.ray.intersectPlane(drag.plane, v3)) cloth.grab(drag.index, v3.x, Math.max(body.floorY + 1, v3.y), v3.z);
     } else {
       // Solve the 2x2 system that turns a finger movement into movement along the body surface.
       const dx = e.clientX - drag.x, dy = e.clientY - drag.y, [ux, uy, vx, vy] = drag.basis, det = ux * vy - uy * vx;
@@ -192,15 +194,18 @@ export function createView3D(app, { canvas, markers: markerBox }) {
 
   /** Bring the scene in line with the document. Cheap when nothing relevant changed. */
   function sync() {
-    const g = app.doc.garment, bk = JSON.stringify(app.doc.mannequin.m);
+    const g = app.doc.garment, bk = JSON.stringify([app.doc.mannequin.m, app.doc.pose]);
     let rebuilt = false;
     if (bk !== bodyKey) {
       const first = !body;
-      body = buildBody(app.doc.mannequin.m); bodyKey = bk; app.body = body;
+      body = buildBody(app.doc.mannequin.m, app.doc.pose); bodyKey = bk; app.body = body;
+      floor.position.y = body.floorY - 0.05;
+      seatMesh.visible = !!body.seat;
+      if (body.seat) { seatMesh.scale.set(body.seat.r, 1.6, body.seat.r); seatMesh.position.set(body.seat.cx, body.seat.y - 0.8, body.seat.cz); }
       bodyMesh.geometry.dispose(); bodyMesh.geometry = body.geometry();
       rebuildMarkers(); frame(first); rebuilt = true;
     }
-    const gk = JSON.stringify([g.pieces.filter(p => p.placement).map(p => [p.id, p.pts, p.placement, p.color]), g.seams.map(s => [s.id, s.a, s.b, s.rev, s.color])]);
+    const gk = JSON.stringify([g.pieces.filter(p => p.placement).map(p => [p.id, p.pts, p.cuts, p.cords, p.placement, p.color]), g.seams.map(s => [s.id, s.a, s.b, s.rev, s.color, s.g])]);
     if (rebuilt || gk !== garmentKey) {
       garmentKey = gk;
       running = false; cloth = null;
