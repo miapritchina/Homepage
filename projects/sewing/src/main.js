@@ -1,4 +1,4 @@
-// Toile: application state, undo history, and the controls around the two views.
+// Calico: application state, undo history, and the controls around the two views.
 
 import { FIELDS, MIA, POSES, STANDARD, statureOf, withStature } from './body.js';
 import { FABRICS } from './cloth.js';
@@ -495,10 +495,10 @@ $('garment-panel').addEventListener('click', async e => {
 });
 
 function exportProject() {
-  const blob = new Blob([JSON.stringify({ app: 'toile', v: 1, mannequin: app.doc.mannequin, garment: app.doc.garment }, null, 1)], { type: 'application/json' });
+  const blob = new Blob([JSON.stringify({ app: 'calico', v: 1, mannequin: app.doc.mannequin, garment: app.doc.garment }, null, 1)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `${app.doc.garment.name.replace(/[^\w\- ]+/g, '').trim() || 'garment'}.toile.json`;
+  a.download = `${app.doc.garment.name.replace(/[^\w\- ]+/g, '').trim() || 'garment'}.calico.json`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
@@ -534,9 +534,9 @@ $('file-project').addEventListener('change', async e => {
   const file = e.target.files[0]; e.target.value = '';
   if (!file) return;
   try {
-    if (file.size > 8e6) throw new Error('That file is too large to be a Toile project.');
+    if (file.size > 8e6) throw new Error('That file is too large to be a Calico project.');
     const d = JSON.parse(await file.text());
-    if (d.app !== 'toile' || !validGarment(d.garment)) throw new Error('That is not a Toile project file.');
+    if ((d.app !== 'calico' && d.app !== 'toile') || !validGarment(d.garment)) throw new Error('That is not a Calico project file.');
     app.doc.garment = { ...emptyGarment(), ...d.garment };
     if (d.mannequin && d.mannequin.m) {
       const m = { ...MIA };
@@ -611,7 +611,7 @@ $('file-svg').addEventListener('change', async e => {
   try {
     if (file.size > 6e6) throw new Error('That SVG is too large (over 6 MB).');
     const pieces = importSvg(await file.text());
-    if (pieces.length > 40) throw new Error(`That file has ${pieces.length} shapes, which is more than Toile can take in one go.`);
+    if (pieces.length > 40) throw new Error(`That file has ${pieces.length} shapes, which is more than Calico can take in one go.`);
     const big = pieces.reduce((a, b) => (a.w > b.w ? a : b)), u = app.doc.mannequin.units, f = u === 'in' ? 2.54 : 1;
     const real = await openModal(
       `<h3>Confirm the real size</h3>

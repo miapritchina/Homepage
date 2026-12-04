@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
-<title>Toile — drape a pattern on a body</title>
+<title>Calico — drape a pattern on a body</title>
 <meta name="description" content="Place flat sewing pattern pieces around a 3D body, sew the edges together and watch the garment drape." />
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f2ede2" />
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#16150f" />
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="mobile-web-app-capable" content="yes" />
-<meta name="apple-mobile-web-app-title" content="Toile" />
+<meta name="apple-mobile-web-app-title" content="Calico" />
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -25,7 +25,7 @@
     history.replaceState(null, '', location.pathname + location.search);
   })();
 </script>
-<!-- PostHog analytics for "toile" (one PostHog project for all of Mia's sites; the `app` property tells them apart) -->
+<!-- PostHog analytics for "calico" (one PostHog project for all of Mia's sites; the `app` property tells them apart) -->
 <script>
   !(function (t, e) {
     var o, n, p, r;
@@ -109,7 +109,7 @@
     before_send: function (e) {
       if (!e) return e;
       e.properties = e.properties || {};
-      e.properties.app = 'toile';
+      e.properties.app = 'calico';
       e.properties.display_mode = matchMedia('(display-mode: standalone)').matches
         ? 'installed'
         : 'browser';
@@ -128,7 +128,7 @@
 <body>
 
 <header class="bar">
-  <a class="brand" href="https://miapritchina.github.io/Homepage/" title="All projects">Toile</a>
+  <a class="brand" href="https://miapritchina.github.io/Homepage/" title="All projects">Calico</a>
   <button class="chip" id="btn-garment" aria-controls="drawer-garment"><span class="chip-k">Garment</span><span class="chip-v" id="garment-name"></span></button>
   <button class="chip" id="btn-body" aria-controls="drawer-body"><span class="chip-k">Body</span><span class="chip-v" id="body-name"></span></button>
   <span class="grow"></span>
@@ -191,7 +191,7 @@
 <div class="menu" id="menu" popover></div>
 <div class="toasts" id="toasts" aria-live="polite"></div>
 <input type="file" id="file-svg" accept=".svg,image/svg+xml" hidden />
-<input type="file" id="file-project" accept=".json,.toile,application/json" hidden />
+<input type="file" id="file-project" accept=".json,application/json" hidden />
 
 <script src="config.js"></script>
 <script type="module" src="src/main.js"></script>

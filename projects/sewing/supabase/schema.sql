@@ -1,4 +1,4 @@
--- Toile: saved bodies and garments, without sign-in.
+-- Calico: saved bodies and garments, without sign-in.
 -- Run this once in the Supabase SQL editor of the project named in config.js.
 --
 -- There are no user accounts. Each browser makes a long random "library" key

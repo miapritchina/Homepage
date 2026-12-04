@@ -1,4 +1,4 @@
-# Toile
+# Calico
 
 Place flat sewing pattern pieces around a 3D body, sew the edges together, and
 watch the garment drape. Built for an iPad in Safari, touch only; it also works
@@ -33,7 +33,7 @@ npx http-server ..   # then open /sewing/
 - **Body → Save / Save as new** keeps a named body (yours, a friend's).
   **Garment → Save / Save as new** keeps a named garment. Load a saved garment,
   switch the body, press Simulate: that is how you see one garment on several people.
-- **Garment → Export project file** writes a `.toile.json` file holding the garment
+- **Garment → Export project file** writes a `.calico.json` file holding the garment
   and the current body; **Open project file** reads it back.
 
 Without Supabase, saved items live in this browser on this device only.
@@ -75,7 +75,7 @@ The anon key is meant to be public. Never put the `service_role` key in `config.
 ## PostHog
 
 `index.html` carries the same PostHog snippet and project as the other sites,
-with `app: "toile"` on every event. Errors the app catches itself are also sent
+with `app: "calico"` on every event. Errors the app catches itself are also sent
 as exceptions. One difference from the other sites: session replay does not
 record network headers or bodies, because requests to Supabase carry the
 library key.
