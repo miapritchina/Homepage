@@ -215,14 +215,68 @@ function removePiece(id) {
   app.commit();
 }
 
+// ---------- measurements as names in number fields ----------
+
+/** The body's measurements by name, in the units on screen: waist, front_waist, waist_to_hip and so on. */
+function measures() {
+  const mq = app.doc.mannequin, f = mq.units === 'in' ? 2.54 : 1, out = {};
+  for (const [k] of FIELDS) if (Number.isFinite(mq.m[k])) out[k.replace(/[A-Z]/g, c => '_' + c.toLowerCase())] = mq.m[k] / f;
+  out.height = statureOf(mq.m) / f;
+  const L = app.body?.L;
+  if (L) for (const [k, y] of [['bust', L.yBust], ['waist', L.yWaist], ['hip', L.yHip]]) { const share = app.body.frontShare(y); out[`front_${k}`] = out[k] * share; out[`back_${k}`] = out[k] * (1 - share); }
+  return out;
+}
+/** Work out a typed sum such as "front_waist / 2 + 1.5". Returns NaN when it does not make sense. */
+function calc(text, vars = measures()) {
+  const src = String(text).replace(/,/g, '.').toLowerCase().replace(/\s+/g, '');
+  let i = 0;
+  const atom = () => {
+    if (src[i] === '(') { i++; const v = sum(); if (src[i] !== ')') return NaN; i++; return v; }
+    if (src[i] === '-') { i++; return -atom(); }
+    const m = /^(\d+\.?\d*|\.\d+)|^[a-z_][a-z0-9_]*/.exec(src.slice(i));
+    if (!m) return NaN;
+    i += m[0].length;
+    return m[1] !== undefined ? parseFloat(m[1]) : m[0] in vars ? vars[m[0]] : NaN;
+  };
+  const prod = () => { let v = atom(); while (src[i] === '*' || src[i] === '/') { const op = src[i++], w = atom(); v = op === '*' ? v * w : v / w; } return v; };
+  const sum = () => { let v = prod(); while (src[i] === '+' || src[i] === '-') { const op = src[i++], w = prod(); v = op === '+' ? v + w : v - w; } return v; };
+  if (!src) return NaN;
+  const v = sum();
+  return i === src.length && Number.isFinite(v) ? v : NaN;
+}
+const val = el => calc(el.value);
+
 // ---------- modal dialogs ----------
 
 const modal = $('modal');
 function openModal(html, wire, setup) {
   return new Promise(resolve => {
+    modal.classList.remove("fx");
     modal.innerHTML = `<form method="dialog">${html}</form>`;
     const done = v => { modal.onclose = null; if (modal.open) modal.close(); resolve(v); };
     if (setup) setup(modal, done);
+    // Number fields also take measurement names: one tap turns them into fields you can type a sum in.
+    const nums = [...modal.querySelectorAll('.num input[type=number]')], end = modal.querySelector('.row.end');
+    if (nums.length && end) {
+      const vars = measures(), box = document.createElement('div');
+      box.className = 'vars';
+      box.innerHTML = `<button type="button" class="btn small" data-fx>Use a measurement…</button><p class="note" data-fxout hidden></p><div class="chips" hidden>${Object.entries(vars).map(([k, v]) => `<button type="button" data-var="${k}">${k} <small>${+v.toFixed(1)}</small></button>`).join('')}</div>`;
+      end.before(box);
+      let last = nums[0];
+      const out = box.querySelector('[data-fxout]');
+      const show = () => { const v = calc(last.value, vars); out.textContent = /[a-z_*/+()]/i.test(last.value) ? (Number.isFinite(v) ? `= ${+v.toFixed(2)}` : 'That sum does not work out yet. Use the names below with + - * / and brackets.') : 'Type a sum, for example front_waist / 2 + 1.5, or tap a name.'; };
+      for (const el of nums) { el.addEventListener('focus', () => { last = el; if (el.type === 'text') show(); }); el.addEventListener('input', () => { if (el.type === 'text') show(); }); }
+      box.querySelector('[data-fx]').addEventListener('click', e => {
+        for (const el of nums) { el.type = 'text'; el.inputMode = 'text'; el.autocapitalize = 'off'; el.autocomplete = 'off'; el.spellcheck = false; }
+        e.currentTarget.hidden = true; out.hidden = false; box.querySelector('.chips').hidden = false; modal.classList.add('fx'); last.focus(); show();
+      });
+      box.querySelector('.chips').addEventListener('click', e => {
+        const b = e.target.closest('[data-var]'); if (!b) return;
+        const plain = /^[\d.,\s]*$/.test(last.value), at = last.selectionStart ?? last.value.length;
+        last.value = plain ? b.dataset.var : last.value.slice(0, at) + b.dataset.var + last.value.slice(last.selectionEnd ?? at);
+        last.focus(); last.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    }
     modal.onclose = () => done(null);
     modal.querySelectorAll('[data-cancel]').forEach(b => b.addEventListener('click', e => { e.preventDefault(); done(null); }));
     modal.querySelector('form').addEventListener('submit', e => { e.preventDefault(); done(wire ? wire(modal) : true); });
@@ -384,7 +438,7 @@ async function spreadDialog(p, q) {
      <label class="field"><span>Where</span><select name="how"><option value="even">Evenly along the line</option><option value="start">Around the first point (opens at the second)</option><option value="end">Around the second point (opens at the first)</option></select></label>
      <label class="field"><span>Amount</span><span class="num"><input name="v" type="number" inputmode="decimal" step="any" min="0.1" required value="${f > 1 ? 1 : 3}"><i>${u}</i></span></label>
      <div class="row end"><button class="btn" data-cancel>Cancel</button><button class="btn primary">Spread</button></div>`,
-    m => ({ how: m.querySelector('[name=how]').value, amount: parseFloat(m.querySelector('[name=v]').value) * f * +m.querySelector('[name=dir]').value }));
+    m => ({ how: m.querySelector('[name=how]').value, amount: val(m.querySelector('[name=v]')) * f * +m.querySelector('[name=dir]').value }));
   app.cutPts = []; app.mode = null;
   if (!res || !piece || !(Math.abs(res.amount) > 0)) return render();
   const why = spreadPiece(piece, p, q, res.how, res.amount);
@@ -398,7 +452,7 @@ async function spreadDialog(p, q) {
 async function pleatDialog(piece, ed, pt) {
   const inch = app.doc.mannequin.units === 'in', f = inch ? 2.54 : 1, L = ed.length, cur = pt.pl;
   const n0 = cur ? cur.n : Math.max(1, Math.round(L / 12)), w0 = cur ? cur.w : L / (3 * n0);
-  const read = m => { const n = Math.round(+m.querySelector('[name=n]').value), w = parseFloat(m.querySelector('[name=w]').value.replace(',', '.')) * f; return { n, w, ok: n >= 1 && n <= 80 && w >= 0.2 && n * (w + 0.4) <= L }; };
+  const read = m => { const n = Math.round(val(m.querySelector('[name=n]'))), w = val(m.querySelector('[name=w]')) * f; return { n, w, ok: n >= 1 && n <= 80 && w >= 0.2 && n * (w + 0.4) <= L }; };
   const res = await openModal(
     `<h3>Pleats on ${esc(ed.name)}</h3>
      <p>The whole edge is pleated. It is ${fmt(L)} long. Set how many pleats, or the size of one, and the other follows.</p>
@@ -416,8 +470,8 @@ async function pleatDialog(piece, ed, pt) {
         out.textContent = v.ok ? `Sewn length ${fmt(v.n * v.w)}. Each pleat folds ${fmt(L / v.n - v.w)} of fabric under.` : v.n >= 1 && v.w > 0 ? `That needs more fabric than this edge has: at most ${fmt(L / v.n - 0.4)} each for ${v.n} pleats.` : 'Enter a number of pleats and a size.';
       };
       // The field you have not touched follows the one you type in: full pleats, three layers of fabric.
-      nEl.addEventListener('input', () => { setN = true; const n = +nEl.value; if (!setW && n >= 1) wEl.value = +(L / (3 * n) / f).toFixed(2); show(); });
-      wEl.addEventListener('input', () => { setW = true; const w = parseFloat(wEl.value) * f; if (!setN && w > 0) nEl.value = Math.max(1, Math.round(L / (3 * w))); show(); });
+      nEl.addEventListener('input', () => { setN = true; const n = val(nEl); if (!setW && n >= 1) wEl.value = +(L / (3 * n) / f).toFixed(2); show(); });
+      wEl.addEventListener('input', () => { setW = true; const w = val(wEl) * f; if (!setN && w > 0) nEl.value = Math.max(1, Math.round(L / (3 * w))); show(); });
       m.querySelector('[data-off]')?.addEventListener('click', () => done('off'));
       show();
     });
@@ -435,11 +489,11 @@ async function drawstringDialog(piece, ed, pt) {
      <label class="field"><span>That is</span><span class="num"><input name="pc" type="number" inputmode="numeric" step="1" min="30" max="100" value="${Math.round(g0 * 100)}"><i>%</i></span></label>
      <p class="note">It can pull in to 30% of the edge at most.</p>
      <div class="row end">${cur ? '<button class="btn" type="button" data-off>Remove drawstring</button><span class="grow"></span>' : ''}<button class="btn" data-cancel>Cancel</button><button class="btn primary">Set drawstring</button></div>`,
-    m => { const v = parseFloat(m.querySelector('[name=len]').value.replace(',', '.')) * f / L; return v > 0 ? Math.max(0.3, Math.min(1, v)) : null; },
+    m => { const v = val(m.querySelector('[name=len]')) * f / L; return v > 0 ? Math.max(0.3, Math.min(1, v)) : null; },
     (m, done) => {
       const lEl = m.querySelector('[name=len]'), pEl = m.querySelector('[name=pc]');
-      lEl.addEventListener('input', () => { const v = parseFloat(lEl.value) * f / L; if (v > 0) pEl.value = Math.round(v * 100); });
-      pEl.addEventListener('input', () => { const v = +pEl.value / 100; if (v > 0) lEl.value = +(L * v / f).toFixed(1); });
+      lEl.addEventListener('input', () => { const v = val(lEl) * f / L; if (v > 0) pEl.value = Math.round(v * 100); });
+      pEl.addEventListener('input', () => { const v = val(pEl) / 100; if (v > 0) lEl.value = +(L * v / f).toFixed(1); });
       m.querySelector('[data-off]')?.addEventListener('click', () => done('off'));
     });
   if (!res) return;
@@ -486,7 +540,7 @@ function act(name, target) {
         `<h3>Length</h3><label class="field"><span>Length of this line</span><span class="num"><input name="v" type="number" inputmode="decimal" step="any" min="0.1" required value="${+(L / f).toFixed(2)}"><i>${f > 1 ? 'in' : 'cm'}</i></span></label>
          <p class="note">The line keeps its direction; its far end moves.</p>
          <div class="row end"><button class="btn" data-cancel>Cancel</button><button class="btn primary">Set length</button></div>`,
-        m => parseFloat(m.querySelector('input').value) * f)
+        m => val(m.querySelector('input')) * f)
         .then(v => { if (v > 0 && L > 0) { b.x = Math.round((a.x + (b.x - a.x) * v / L) * 100) / 100; b.y = Math.round((a.y + (b.y - a.y) * v / L) * 100) / 100; app.commit(); } });
     }
     case 'pt-move': {
@@ -495,7 +549,7 @@ function act(name, target) {
         `<h3>Move point</h3><label class="field"><span>Right (left is negative)</span><span class="num"><input name="x" type="number" inputmode="decimal" step="any" required value="0"><i>${u}</i></span></label>
          <label class="field"><span>Down (up is negative)</span><span class="num"><input name="y" type="number" inputmode="decimal" step="any" required value="0"><i>${u}</i></span></label>
          <div class="row end"><button class="btn" data-cancel>Cancel</button><button class="btn primary">Move</button></div>`,
-        m => [parseFloat(m.querySelector('[name=x]').value) * f, parseFloat(m.querySelector('[name=y]').value) * f])
+        m => [val(m.querySelector('[name=x]')) * f, val(m.querySelector('[name=y]')) * f])
         .then(v => { if (v && v.every(Number.isFinite)) { p.x = Math.round((p.x + v[0]) * 100) / 100; p.y = Math.round((p.y + v[1]) * 100) / 100; app.commit(); } });
     }
     case 'glue-start': { const ed = edgeAt(piece, 0, app.sel.seg)?.edge; if (!ed) return; app.mode = 'glue'; app.pendingEdge = { p: piece.id, e: ed.id }; return render(); }
@@ -542,7 +596,7 @@ function act(name, target) {
          <label class="field"><span>Angle</span><span class="num"><input name="a" type="number" inputmode="decimal" step="any" min="-75" max="75" required value="${Math.round(d.ang)}"><i>°</i></span></label>
          <p class="note">Angle 0 points the dart square to its edge. A rotated dart has arms of different length: true it afterwards.</p>
          <div class="row end"><button class="btn" data-cancel>Cancel</button><button class="btn primary">Apply</button></div>`,
-        m => ({ w: parseFloat(m.querySelector('[name=w]').value) * f, len: parseFloat(m.querySelector('[name=l]').value) * f, ang: parseFloat(m.querySelector('[name=a]').value) }))
+        m => ({ w: val(m.querySelector('[name=w]')) * f, len: val(m.querySelector('[name=l]')) * f, ang: val(m.querySelector('[name=a]')) }))
         .then(v => { if (v && v.w > 0 && v.len > 0 && Math.abs(v.ang) <= 75) { setDart(ring, first, v); app.commit(); } });
     }
     case 'dart-move': app.mode = 'dart-move'; return render();
@@ -886,7 +940,7 @@ menu.addEventListener('click', async e => {
       `<h3>Rectangle</h3><label class="field"><span>Width</span><span class="num"><input name="w" type="number" inputmode="decimal" step="any" min="0.5" required value="${inch ? 16 : 40}"><i>${u}</i></span></label>
        <label class="field"><span>Height</span><span class="num"><input name="h" type="number" inputmode="decimal" step="any" min="0.5" required value="${inch ? 8 : 20}"><i>${u}</i></span></label>
        <div class="row end"><button class="btn" data-cancel>Cancel</button><button class="btn primary">Add piece</button></div>`,
-      m => [parseFloat(m.querySelector('[name=w]').value) * f, parseFloat(m.querySelector('[name=h]').value) * f]);
+      m => [val(m.querySelector('[name=w]')) * f, val(m.querySelector('[name=h]')) * f]);
     if (!size || !(size[0] > 0.4 && size[1] > 0.4 && size[0] < 600 && size[1] < 600)) return;
     const [w, h] = size.map(v => Math.round(v * 4) / 4);
     return addPieces([{ id: uid('p'), name: 'Rectangle', pos: { x: 0, y: 0 }, placement: null, pts: [[-w / 2, 0, 'top'], [w / 2, 0, 'side'], [w / 2, h, 'bottom'], [-w / 2, h, 'side']].map(([x, y, en], i) => ({ id: i + 1, x, y, en })), nextPt: 5 }]);
@@ -915,7 +969,7 @@ $('file-svg').addEventListener('change', async e => {
        <label class="field"><span>Real width of “${esc(big.name)}”</span><span class="num"><input type="number" inputmode="decimal" step="any" min="0.5" required value="${(big.w / f).toFixed(1)}"><i>${u}</i></span></label>
        <p class="note">Change the number if the file’s scale is wrong. Every piece is scaled by the same amount.</p>
        <div class="row end"><button class="btn" data-cancel>Cancel</button><button class="btn primary">Add pieces</button></div>`,
-      m => parseFloat(m.querySelector('input').value) * f);
+      m => val(m.querySelector('input')) * f);
     if (!real || !(real > 0)) return;
     scalePieces(pieces, real / big.w);
     for (const p of pieces) { delete p.w; delete p.h; }

@@ -217,6 +217,12 @@ export function buildBody(mIn, poseKey = 'stand') {
   const torso = { table, rows, yBot, yTop: yNeck };
   const rowAt = y => Math.max(0, Math.min(rows - 1, Math.round((y - yBot) / DY)));
   const tapeAt = y => tape(table.subarray(rowAt(y) * NT, rowAt(y) * NT + NT));
+  // How much of the way round the body, at a height, lies in front of the side seams.
+  const frontShare = y => {
+    const r = table.subarray(rowAt(y) * NT, rowAt(y) * NT + NT); let front = 0, all = 0;
+    for (let j = 0; j < NT; j++) { const k = (j + 1) % NT, a = j / NT * TAU, b = (j + 1) / NT * TAU, d = Math.hypot(r[k] * Math.cos(b) - r[j] * Math.cos(a), r[k] * Math.sin(b) - r[j] * Math.sin(a)); all += d; if (j < NT / 2) front += d; }
+    return front / (all || 1);
+  };
 
   // Limbs.
   const upperR = m.upperArm / TAU, wristR = Math.max(2.2, 0.17 * m.bust / TAU);
@@ -442,7 +448,7 @@ export function buildBody(mIn, poseKey = 'stand') {
     });
   }
 
-  return { m, L, pose: POSES[poseKey] ? poseKey : 'stand', floorY, seat, torso, limbs, snaps, resolve, wrapper, tapeAt, geometry: () => buildGeometry(torso, limbs) };
+  return { m, L, pose: POSES[poseKey] ? poseKey : 'stand', floorY, seat, torso, limbs, snaps, resolve, wrapper, tapeAt, frontShare, geometry: () => buildGeometry(torso, limbs) };
 }
 
 // ---------- vectors ----------

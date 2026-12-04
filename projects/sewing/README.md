@@ -60,6 +60,11 @@ and blending, flow through, cut and spread, pivot.
   Small sideways wobbles are ignored, so it moves straight. Edge lengths are shown.
 - **Exact sizes**: tap a straight line, **Length…**; tap a point, **Move by…**; darts,
   pleats, drawstrings and spreads all take typed values.
+- **Measurements as names**: in any size dialog, tap **Use a measurement…** and the number
+  fields take sums such as `front_waist / 2 + 1.5`. The names are the body's measurements
+  (`bust`, `waist`, `hip`, `waist_to_hip`, `height`…) plus the front and back share of
+  bust, waist and hip, read off the mannequin. The sum is worked out when you enter it;
+  it does not follow later changes to the body.
 - **Darts**: tap the piece, **Dart** (it lands on the straight edge nearest your tap), or
   tap a straight edge, **Add dart**. Drag the dart point to swing or lengthen it, drag a
   dart arm to slide it along its edge, rotate in 5° steps, or set dart value, length and
