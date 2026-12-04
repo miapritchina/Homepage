@@ -373,7 +373,7 @@ function renderChrome() {
         const d = dartInfo(ring, dartStart(ring, app.sel.pt));
         const la = Math.hypot(d.A.x - d.P.x, d.A.y - d.P.y), lb = Math.hypot(d.B.x - d.P.x, d.B.y - d.P.y), off = Math.abs(la - lb) > 0.1;
         hint = off ? `The dart arms are ${fmt(la)} and ${fmt(lb)}. They should match: true the dart.` : 'Drag the dart point to swing or lengthen the dart, drag a dart arm to slide it along the edge.';
-        acts = `<b>Dart · value ${fmt(d.w)}, ${fmt(d.len)} long</b>${off ? '<button data-act="dart-true" class="primary">True dart</button>' : ''}<button data-act="dart-rot" data-v="-5" aria-label="Rotate dart left">⟲</button><button data-act="dart-rot" data-v="5" aria-label="Rotate dart right">⟳</button><button data-act="dart-edit">Size and angle…</button><button data-act="dart-move">Move dart value</button><button data-act="dart-del" class="danger">Delete dart</button>`;
+        acts = `<b>Dart · value ${fmt(d.w)}, ${fmt(d.len)} long</b>${off ? '<button data-act="dart-true" class="primary">True dart</button>' : ''}<button data-act="dart-rot" data-v="-5" aria-label="Swing the dart left by 5 degrees">⟲ Swing</button><button data-act="dart-rot" data-v="5" aria-label="Swing the dart right by 5 degrees">Swing ⟳</button><button data-act="dart-edit">Size and angle…</button><button data-act="dart-move">Move dart value</button><button data-act="dart-del" class="danger">Delete dart</button>`;
       }
       else if (p.dart) { hint = 'Dart point.'; acts = '<button data-act="dart-del" class="danger">Delete dart</button>'; }
       else if (r) { hint = 'Point of a cut-out. Drag it to reshape the cut-out.'; acts = `<button data-act="pt-del" class="danger"${ring.length <= 3 ? ' disabled' : ''}>Delete point</button>${cutActs()}`; }
@@ -418,7 +418,7 @@ function renderChrome() {
 
   // 3D hints and actions
   let a3 = '';
-  if (!running && piece) a3 = piece.placement ? `${placeBtn}<button data-act="rot-l" aria-label="Rotate left">⟲</button><button data-act="rot-r" aria-label="Rotate right">⟳</button><button data-act="closer">Closer</button><button data-act="further">Further</button>` : placeBtn;
+  if (!running && piece) a3 = piece.placement ? `${placeBtn}<button data-act="rot-l" aria-label="Turn the piece left by 5 degrees">⟲ Turn</button><button data-act="rot-r" aria-label="Turn the piece right by 5 degrees">Turn ⟳</button><button data-act="closer">Closer</button><button data-act="further">Further</button>` : placeBtn;
   bar($('actions3d'), a3);
 }
 
