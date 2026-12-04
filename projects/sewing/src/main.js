@@ -464,9 +464,20 @@ function snapIcon(id) {
     : fill('M10.6 5.6h2.8v2.6h-2.6z');
   return `<svg class="fig" viewBox="0 0 24 28" aria-hidden="true"><circle cx="12" cy="3.4" r="2.3"/><path d="M11 5.8h2v2.4h-2zM7.5 8.5h9L15.3 16H8.7zM8.7 16.8h6.6l1.2 4.4h-9z"/><path class="line" d="M5.7 9.6 3.6 18M18.3 9.6 20.4 18M9.8 22 9.4 27M14.2 22 14.6 27"/>${on}</svg>`;
 }
+// The menu closes itself: on a tap anywhere outside it, on Escape, or on a second tap of the button that opened it.
+// (Safari on iOS does not reliably dismiss a popover on an outside tap, so this does not rely on it.)
+const menuShut = { t: -1e9, by: null };
+let menuBy = null;
+function closeMenu() { if (menu.matches(':popover-open')) menu.hidePopover(); }
+addEventListener('pointerdown', e => {
+  if (!menu.matches(':popover-open') || menu.contains(e.target)) return;
+  menuShut.t = performance.now(); menuShut.by = menuBy; closeMenu();
+}, true);
 function openMenu(anchor, html, cls = '') {
+  if (performance.now() - menuShut.t < 600 && menuShut.by === (anchor.id || anchor.dataset.act)) return; // the tap that closed it was on its own button
+  menuBy = anchor.id || anchor.dataset.act;
   menu.className = `menu ${cls}`; menu.innerHTML = html;
-  menu.showPopover();
+  closeMenu(); menu.showPopover();
   const r = anchor.getBoundingClientRect(), m = menu.getBoundingClientRect();
   menu.style.left = `${Math.max(8, Math.min(r.left, innerWidth - m.width - 8))}px`;
   menu.style.top = `${r.bottom + 6 + m.height > innerHeight - 8 ? Math.max(8, r.top - 6 - m.height) : r.bottom + 6}px`;
@@ -1122,7 +1133,7 @@ addEventListener('keydown', e => {
   const mod = e.metaKey || e.ctrlKey;
   if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); (e.shiftKey ? redo : undo)(); }
   else if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); }
-  else if (e.key === 'Escape') { app.pendingEdge = null; app.mode = null; app.cutPts = []; render(); }
+  else if (e.key === 'Escape') { closeMenu(); app.pendingEdge = null; app.mode = null; app.cutPts = []; render(); }
 });
 // Stop Safari from zooming the whole page with a pinch that starts outside the two views.
 document.addEventListener('gesturestart', e => e.preventDefault());
