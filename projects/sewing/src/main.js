@@ -331,8 +331,8 @@ function renderChrome() {
   $('simulate').textContent = running ? 'Pause' : view3d.draped ? 'Continue' : 'Simulate';
   $('simulate').classList.toggle('running', running);
   $('reset').disabled = !view3d.draped;
-  for (const b of $('fabric').children) b.setAttribute('aria-pressed', b.dataset.fabric === g.fabric);
-  $('pose').innerHTML = `<span class="pre">Pose: </span>${POSES[app.doc.pose].label}`;
+  $('fabric').textContent = `${FABRICS[g.fabric]?.label || 'Medium'} ▾`;
+  $('pose').textContent = `${POSES[app.doc.pose].label} ▾`;
   for (const b of $('tools').children) b.setAttribute('aria-pressed', b.dataset.tool === app.tool);
 
   // 2D hints and actions
@@ -941,6 +941,9 @@ menu.addEventListener('click', async e => {
     piece.placement = snap ? { rot: 0, offset: 3, ...(piece.placement || {}), snap, du: 0, dv: 0 } : null;
     return app.commit();
   }
+  const pick = e.target.closest('button')?.dataset || {};
+  if (pick.view) { menu.hidePopover(); return view3d.setView(pick.view); }
+  if (pick.fabric) { menu.hidePopover(); app.doc.garment.fabric = pick.fabric; view3d.setFabric(pick.fabric); return app.commit(); }
   const pose = e.target.closest('button')?.dataset.pose;
   if (pose) {
     menu.hidePopover();
@@ -1003,10 +1006,9 @@ $('file-svg').addEventListener('change', async e => {
 
 // ---------- top bar, panes ----------
 
-$('fabric').innerHTML = Object.entries(FABRICS).map(([k, f]) => `<button data-fabric="${k}" title="${f.hint}">${f.label}</button>`).join('');
-$('fabric').addEventListener('click', e => { const k = e.target.dataset.fabric; if (!k) return; app.doc.garment.fabric = k; view3d.setFabric(k); app.commit(); });
+$('fabric').addEventListener('click', e => openMenu(e.currentTarget, Object.entries(FABRICS).map(([k, f]) => `<button data-fabric="${k}"${k === app.doc.garment.fabric ? ' aria-current="true"' : ''}>${f.label}</button>`).join('')));
 $('tools').addEventListener('click', e => { const t = e.target.dataset.tool; if (!t) return; app.tool = t; app.pendingEdge = app.joinSeam = null; app.mode = null; app.cutPts = []; app.draft = null; app.sel.pt = app.sel.seg = app.sel.cord = null; if (t !== 'sew') app.sel.seam = null; render(); });
-$('views').addEventListener('click', e => { if (e.target.dataset.view) view3d.setView(e.target.dataset.view); });
+$('views').addEventListener('click', e => openMenu(e.currentTarget, '<button data-view="front">Front</button><button data-view="side">Side</button><button data-view="back">Back</button>'));
 $('undo').addEventListener('click', undo); $('redo').addEventListener('click', redo);
 $('simulate').addEventListener('click', () => {
   if (view3d.running) view3d.pause();

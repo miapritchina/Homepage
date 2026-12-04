@@ -44,7 +44,7 @@ button:disabled { opacity: 0.4; cursor: default; }
   border-bottom: 1px solid var(--rule); overflow-x: auto; scrollbar-width: none;
 }
 .bar::-webkit-scrollbar { display: none; }
-.brand { font: 400 26px/1 var(--display); color: var(--ink); text-decoration: none; padding: 4px 6px 6px; letter-spacing: 0.01em; }
+.brand { white-space: nowrap; font: 400 26px/1 var(--display); color: var(--ink); text-decoration: none; padding: 4px 6px 6px; letter-spacing: 0.01em; }
 .brand::after { content: ""; display: inline-block; width: 7px; height: 7px; margin-left: 3px; background: var(--seal); border-radius: 1px; }
 .chip {
   display: flex; flex-direction: column; align-items: flex-start; justify-content: center; min-height: var(--tap); padding: 3px 12px;
@@ -185,7 +185,7 @@ details .field:last-child { border-bottom: 0; }
 .modal { width: min(440px, 92vw); padding: 20px; border: 1px solid var(--rule-strong); border-radius: 14px; background: var(--card); color: var(--ink); box-shadow: 0 20px 60px #0005; }
 .modal::backdrop { background: #1c1a1566; }
 .modal p { margin: 8px 0 12px; }
-.menu { position: fixed; margin: 0; inset: auto; padding: 6px; min-width: 220px; border: 1px solid var(--rule-strong); border-radius: 12px; background: var(--card); color: var(--ink); box-shadow: 0 10px 34px #0003; }
+.menu { position: fixed; margin: 0; inset: auto; padding: 6px; min-width: 150px; border: 1px solid var(--rule-strong); border-radius: 12px; background: var(--card); color: var(--ink); box-shadow: 0 10px 34px #0003; }
 .menu { max-height: calc(100dvh - 16px); overflow-y: auto; transform: translateZ(0); }
 /* iOS Safari can paint the pane toolbars over an open menu, so they step aside while it is open */
 .menu-open .pane-tools, .menu-open .hint { visibility: hidden; }
@@ -223,13 +223,16 @@ details .field:last-child { border-bottom: 0; }
   .actions::-webkit-scrollbar { display: none; }
   .actions > * { flex: none; }
   .actions .warn { flex-basis: auto; }
-  /* body view controls: a narrow column down the right edge, clear of the mannequin */
-  #pane3d .pane-tools { left: auto; flex-direction: column; flex-wrap: nowrap; align-items: flex-end; }
-  #pane3d .pane-tools .grow, #pose .pre { display: none; }
-  #pose { padding: 0 10px; }
-  #pane3d .seg { flex-direction: column; }
-  #pane3d .seg button { border-left: 0; border-top: 1px solid var(--rule); }
-  #pane3d .seg button:first-child { border-top: 0; }
+  /* a thinner top bar, and tighter buttons so the body controls fit */
+  .bar { gap: 6px; padding-top: max(4px, env(safe-area-inset-top)); padding-bottom: 4px; }
+  .bar .chip { min-height: 36px; padding: 1px 10px; min-width: 72px; }
+  .bar .chip-k { font-size: 9px; line-height: 1.1; }
+  .bar .icon { width: 36px; height: 36px; min-width: 36px; min-height: 36px; }
+  .brand { font-size: 21px; padding: 2px 4px; }
+  .pane-tools { gap: 6px; }
+  #pane3d .pane-tools .btn { padding: 0 9px; }
+  #pane3d .pane-tools .grow { display: none; }
+}
 }
 .field select { height: 38px; max-width: 62%; padding: 0 8px; background: var(--paper); border: 1px solid var(--rule-strong); border-radius: 7px; font-size: 16px; }
 .vars { margin: 10px 0 0; }
