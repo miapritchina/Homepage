@@ -113,8 +113,6 @@ body[data-drawer]:not([data-drawer=""]) .split { margin-right: min(360px, 92vw);
 .actions .warn { flex-basis: 100%; text-align: center; color: var(--seal); padding: 2px 8px; }
 .swatch { width: var(--tap); height: var(--tap); border: 1px solid var(--rule); border-radius: 8px; overflow: hidden; display: block; }
 .swatch input { width: 150%; height: 150%; margin: -25%; border: 0; padding: 0; background: none; cursor: pointer; }
-.disclaimer { z-index: 2; position: absolute; right: 12px; top: 62px; margin: 0; max-width: 46%; text-align: right; font-size: 11px; color: var(--muted); pointer-events: none; }
-#pane3d .hint { max-width: 50%; }
 
 /* ---------- pattern drawing ---------- */
 .grid1 { fill: none; stroke: var(--rule); opacity: 0.55; }
@@ -187,7 +185,7 @@ details .field:last-child { border-bottom: 0; }
 .menu { position: fixed; margin: 0; inset: auto; padding: 6px; min-width: 220px; border: 1px solid var(--rule-strong); border-radius: 12px; background: var(--card); color: var(--ink); box-shadow: 0 10px 34px #0003; }
 .menu { max-height: calc(100dvh - 16px); overflow-y: auto; transform: translateZ(0); }
 /* iOS Safari can paint the pane toolbars over an open menu, so they step aside while it is open */
-.menu-open .pane-tools, .menu-open .hint, .menu-open .disclaimer { visibility: hidden; }
+.menu-open .pane-tools, .menu-open .hint { visibility: hidden; }
 .menu.places { display: grid; grid-template-columns: 1fr 1fr; min-width: min(340px, 94vw); }
 .menu.places hr { grid-column: 1 / -1; width: 100%; }
 .menu.places button:last-child:nth-child(odd), .menu.places hr + button { grid-column: 1 / -1; }
@@ -222,6 +220,13 @@ details .field:last-child { border-bottom: 0; }
   .actions::-webkit-scrollbar { display: none; }
   .actions > * { flex: none; }
   .actions .warn { flex-basis: auto; }
+  /* body view controls: a narrow column down the right edge, clear of the mannequin */
+  #pane3d .pane-tools { left: auto; flex-direction: column; flex-wrap: nowrap; align-items: flex-end; }
+  #pane3d .pane-tools .grow, #pose .pre { display: none; }
+  #pose { padding: 0 10px; }
+  #pane3d .seg { flex-direction: column; }
+  #pane3d .seg button { border-left: 0; border-top: 1px solid var(--rule); }
+  #pane3d .seg button:first-child { border-top: 0; }
 }
 .field select { height: 38px; max-width: 62%; padding: 0 8px; background: var(--paper); border: 1px solid var(--rule-strong); border-radius: 7px; font-size: 16px; }
 .vars { margin: 10px 0 0; }

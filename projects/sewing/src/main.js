@@ -325,7 +325,7 @@ function renderChrome() {
   $('simulate').classList.toggle('running', running);
   $('reset').disabled = !view3d.draped;
   for (const b of $('fabric').children) b.setAttribute('aria-pressed', b.dataset.fabric === g.fabric);
-  $('pose').textContent = `Pose: ${POSES[app.doc.pose].label}`;
+  $('pose').innerHTML = `<span class="pre">Pose: </span>${POSES[app.doc.pose].label}`;
   for (const b of $('tools').children) b.setAttribute('aria-pressed', b.dataset.tool === app.tool);
 
   // 2D hints and actions
@@ -339,7 +339,7 @@ function renderChrome() {
     acts = `<b>New piece</b><button data-act="draw-undo"${n ? '' : ' disabled'}>Undo corner</button><button data-act="draw-done" class="primary"${n < 3 ? ' disabled' : ''}>Finish</button><button data-act="draw-cancel">Cancel</button>`;
   } else if (!g.pieces.length) hint = 'No pieces yet. Add one with “+ Piece”, or load the example dress from there.';
   else if (app.tool === 'move') {
-    hint = piece ? (twin ? 'Linked to its mirror image: reshape one and the other follows.' : 'Drag to move the piece on the table.') : 'Tap a piece to select it. Squares are 10 cm.';
+    hint = piece ? (twin ? 'Linked to its mirror image: reshape one and the other follows.' : 'Drag to move the piece on the table.') : 'Tap a piece to select it.';
     if (piece) acts = `<b>${esc(piece.name)}</b>${placeBtn}<button data-act="rename">Rename</button><button data-act="dup">Duplicate</button><label class="swatch" title="Colour"><input type="color" data-act="color" value="${esc(piece.color)}"></label><button data-act="del" class="danger">Delete</button>`;
   } else if (app.tool === 'edit') {
     const r = piece ? app.sel.ring || 0 : 0, ring = piece && (rings(piece)[r] || piece.pts), cord = piece && app.sel.cord !== null && piece.cords?.[app.sel.cord];
@@ -399,19 +399,14 @@ function renderChrome() {
         + '<button data-act="seam-add">Add another edge</button>' + pullButtons('gather', seam.g) + `<button data-act="seam-flip">Reverse direction</button><button data-act="seam-del" class="danger">Remove seam</button>`;
     } else hint = 'Tap an edge, then the edge to sew it to. Tap a coloured edge to change its seam.';
   }
-  $('hint2d').textContent = app.note || hint;
+  // only steps in progress and figures are shown; the standing tips would sit on top of the work
+  const quiet = !app.mode && app.tool !== 'draw' && !app.pendingEdge && !app.joinSeam && g.pieces.length && !/\d/.test(hint);
+  $('hint2d').textContent = app.note || (quiet ? '' : hint);
   bar($('actions2d'), acts);
 
   // 3D hints and actions
-  let h3 = '', a3 = '';
-  if (running) h3 = 'Draping. Drag the fabric to tug it into place.';
-  else if (piece && piece.placement) {
-    h3 = 'Drag the piece to nudge it.';
-    a3 = `${placeBtn}<button data-act="rot-l" aria-label="Rotate left">⟲</button><button data-act="rot-r" aria-label="Rotate right">⟳</button><button data-act="closer">Closer</button><button data-act="further">Further</button>`;
-  } else if (piece) { h3 = `Choose where “${piece.name}” goes on the body.`; a3 = placeBtn; }
-  else if (view3d.draped) h3 = 'Paused. Continue, or Reset to return pieces to where they were placed.';
-  else if (g.pieces.length) h3 = 'Drag to turn the body, pinch to zoom.';
-  $('hint3d').textContent = h3;
+  let a3 = '';
+  if (!running && piece) a3 = piece.placement ? `${placeBtn}<button data-act="rot-l" aria-label="Rotate left">⟲</button><button data-act="rot-r" aria-label="Rotate right">⟳</button><button data-act="closer">Closer</button><button data-act="further">Further</button>` : placeBtn;
   bar($('actions3d'), a3);
 }
 
