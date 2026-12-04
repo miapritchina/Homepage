@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+<title>Toile — drape a pattern on a body</title>
+<meta name="description" content="Place flat sewing pattern pieces around a 3D body, sew the edges together and watch the garment drape." />
+<meta name="theme-color" media="(prefers-color-scheme: light)" content="#f2ede2" />
+<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#16150f" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-title" content="Toile" />
+<link rel="icon" href="../icons/icon.svg" type="image/svg+xml" />
+<link rel="apple-touch-icon" href="../icons/apple-touch-icon.png" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+<header class="bar">
+  <a class="brand" href="../" title="Back to projects">Toile</a>
+  <button class="chip" id="btn-garment" aria-controls="drawer-garment"><span class="chip-k">Garment</span><span class="chip-v" id="garment-name"></span></button>
+  <button class="chip" id="btn-body" aria-controls="drawer-body"><span class="chip-k">Body</span><span class="chip-v" id="body-name"></span></button>
+  <span class="grow"></span>
+  <button class="icon" id="undo" aria-label="Undo" title="Undo"><svg viewBox="0 0 24 24"><path d="M9 7 4 12l5 5M4 12h10a6 6 0 0 1 0 12h-2" transform="translate(0 -3)"/></svg></button>
+  <button class="icon" id="redo" aria-label="Redo" title="Redo"><svg viewBox="0 0 24 24"><path d="m15 7 5 5-5 5M20 12H10a6 6 0 0 0 0 12h2" transform="translate(0 -3)"/></svg></button>
+  <div class="seg" id="fabric" role="group" aria-label="Fabric weight"></div>
+  <button class="btn primary" id="simulate">Simulate</button>
+  <button class="btn" id="reset">Reset</button>
+</header>
+
+<main class="split" id="split">
+  <section class="pane" id="pane2d" aria-label="Pattern pieces">
+    <div class="pane-tools">
+      <div class="seg" id="tools" role="group" aria-label="Tool">
+        <button data-tool="move">Move</button>
+        <button data-tool="edit">Shape</button>
+        <button data-tool="sew">Sew</button>
+      </div>
+      <button class="btn" id="add-piece">+ Piece</button>
+      <span class="grow"></span>
+      <button class="icon" data-full="2d" aria-label="Pattern area full screen" title="Full screen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+    </div>
+    <svg id="table" class="table" xmlns="http://www.w3.org/2000/svg"></svg>
+    <p class="hint" id="hint2d"></p>
+    <div class="actions" id="actions2d"></div>
+  </section>
+
+  <div class="divider" id="divider" role="separator" aria-label="Resize panes" tabindex="0"></div>
+
+  <section class="pane" id="pane3d" aria-label="Body">
+    <canvas id="stage"></canvas>
+    <div class="markers" id="markers"></div>
+    <div class="pane-tools">
+      <div class="seg" id="views" role="group" aria-label="View">
+        <button data-view="front">Front</button>
+        <button data-view="side">Side</button>
+        <button data-view="back">Back</button>
+      </div>
+      <span class="grow"></span>
+      <button class="icon" data-full="3d" aria-label="Body full screen" title="Full screen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+    </div>
+    <p class="hint" id="hint3d"></p>
+    <div class="actions" id="actions3d"></div>
+    <p class="disclaimer">A visual sketch of shape and proportion. It does not check fit.</p>
+  </section>
+</main>
+
+<dialog class="drawer" id="drawer-body" aria-labelledby="h-body">
+  <header><h2 id="h-body">Body</h2><button class="icon" data-close aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></header>
+  <div class="drawer-body" id="body-panel"></div>
+</dialog>
+
+<dialog class="drawer" id="drawer-garment" aria-labelledby="h-garment">
+  <header><h2 id="h-garment">Garment</h2><button class="icon" data-close aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button></header>
+  <div class="drawer-body" id="garment-panel"></div>
+</dialog>
+
+<dialog class="modal" id="modal" closedby="any"></dialog>
+<div class="menu" id="menu" popover></div>
+<div class="toasts" id="toasts" aria-live="polite"></div>
+<input type="file" id="file-svg" accept=".svg,image/svg+xml" hidden />
+<input type="file" id="file-project" accept=".json,.toile,application/json" hidden />
+
+<script src="config.js"></script>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,175 @@
+// Turning placed pattern pieces into cloth, and draping it.
+//
+// The solver is position-based dynamics with small substeps (XPBD): distance
+// constraints along every triangle edge resist stretch, constraints across
+// each pair of neighbouring triangles resist bending, and seams are
+// zero-length constraints between matching points of two sewn edges.
+
+import { bounds, edges, meshPiece } from './pattern.js';
+
+export const FABRICS = {
+  light: { label: 'Light', hint: 'voile, lining', bend: 4e-4, stretch: 4e-8, drag: 2.2, friction: 0.35 },
+  medium: { label: 'Medium', hint: 'cotton, linen', bend: 4e-5, stretch: 1e-8, drag: 1.4, friction: 0.5 },
+  heavy: { label: 'Heavy', hint: 'denim, wool', bend: 3e-6, stretch: 0, drag: 0.9, friction: 0.6 },
+};
+
+/** How a piece's flat points land on the body for its current placement. */
+export function placer(piece, body, placement = piece.placement) {
+  const b = bounds(piece), rot = (placement.rot || 0) * Math.PI / 180, cs = Math.cos(rot), sn = Math.sin(rot);
+  const local = (x, y) => { const u = x - b.cx, v = -(y - b.cy); return [u * cs - v * sn, u * sn + v * cs]; };
+  let vTop = -Infinity, vMin = Infinity;
+  for (const e of edges(piece)) for (const [x, y] of e.poly) { const v = local(x, y)[1]; vTop = Math.max(vTop, v); vMin = Math.min(vMin, v); }
+  const dv = placement.dv || 0, du = placement.du || 0;
+  const wrap = body.wrapper(placement.snap, vMin - vTop + dv, dv, placement.offset ?? 3);
+  return (x, y, out) => { const [u, v] = local(x, y); return wrap(u + du, v - vTop + dv, out); };
+}
+
+/**
+ * Mesh every placed piece and collect the constraints.
+ * Seams only count when both of their pieces are on the body.
+ */
+export function assemble(garment, body, h = 2.2, cache = null) {
+  const placed = garment.pieces.filter(p => p.placement);
+  const byId = new Map(placed.map(p => [p.id, p]));
+  const live = garment.seams.filter(s => byId.has(s.a.p) && byId.has(s.b.p));
+  // Sewn edges get the same number of segments on both sides.
+  const segs = new Map(placed.map(p => [p.id, {}]));
+  const lens = new Map(placed.map(p => [p.id, Object.fromEntries(edges(p).map(e => [e.id, e.length]))]));
+  for (const s of live) {
+    const la = lens.get(s.a.p)[s.a.e], lb = lens.get(s.b.p)[s.b.e];
+    if (la === undefined || lb === undefined) continue;
+    const n = Math.max(2, Math.round(Math.max(la, lb) / h));
+    segs.get(s.a.p)[s.a.e] = Math.max(segs.get(s.a.p)[s.a.e] || 0, n);
+    segs.get(s.b.p)[s.b.e] = Math.max(segs.get(s.b.p)[s.b.e] || 0, n);
+  }
+
+  const parts = [], stretch = [], bend = [];
+  let count = 0;
+  for (const piece of placed) {
+    const key = JSON.stringify([piece.pts, segs.get(piece.id), h]);
+    let mesh = cache?.get(piece.id);
+    if (!mesh || mesh.key !== key) { mesh = meshPiece(piece, h, segs.get(piece.id)); mesh.key = key; cache?.set(piece.id, mesh); }
+    parts.push({ id: piece.id, color: piece.color, start: count, n: mesh.xy.length / 2, mesh });
+    count += mesh.xy.length / 2;
+  }
+  const pos = new Float32Array(count * 3), tmp = [0, 0, 0];
+  for (const part of parts) {
+    const piece = byId.get(part.id), map = placer(piece, body), { xy, tris } = part.mesh, s = part.start;
+    for (let i = 0; i < part.n; i++) { map(xy[i * 2], xy[i * 2 + 1], tmp); pos.set(tmp, (s + i) * 3); }
+    // Flat rest lengths come from the 2D pattern, not from the wrapped position.
+    const d = (a, b) => Math.hypot(xy[a * 2] - xy[b * 2], xy[a * 2 + 1] - xy[b * 2 + 1]);
+    const seen = new Map();
+    for (let t = 0; t < tris.length; t += 3) {
+      for (let k = 0; k < 3; k++) {
+        const a = tris[t + k], b = tris[t + (k + 1) % 3], c = tris[t + (k + 2) % 3];
+        const key = a < b ? a * 65536 + b : b * 65536 + a, other = seen.get(key);
+        if (other === undefined) { seen.set(key, c); stretch.push(s + a, s + b, d(a, b)); }
+        else bend.push(s + other, s + c, d(other, c));
+      }
+    }
+    part.tris = tris;
+  }
+
+  const seamPairs = [], seams = [];
+  const partOf = new Map(parts.map(p => [p.id, p]));
+  for (const sm of live) {
+    const pa = partOf.get(sm.a.p), pb = partOf.get(sm.b.p), ra = pa.mesh.rim[sm.a.e], rb = pb.mesh.rim[sm.b.e];
+    if (!ra || !rb) continue;
+    const A = ra.map(i => pa.start + i), B = rb.map(i => pb.start + i);
+    const dist = (i, j) => Math.hypot(pos[i * 3] - pos[j * 3], pos[i * 3 + 1] - pos[j * 3 + 1], pos[i * 3 + 2] - pos[j * 3 + 2]);
+    const a0 = A[0], a1 = A[A.length - 1], b0 = B[0], b1 = B[B.length - 1];
+    const rev = sm.rev ?? (dist(a0, b1) + dist(a1, b0) < dist(a0, b0) + dist(a1, b1));
+    const N = Math.max(A.length, B.length) - 1, pairs = [];
+    for (let k = 0; k <= N; k++) {
+      const ia = Math.round(k * (A.length - 1) / N), ib = Math.round(k * (B.length - 1) / N);
+      const i = A[ia], j = B[rev ? B.length - 1 - ib : ib];
+      if (i !== j) { pairs.push(i, j); seamPairs.push(i, j); }
+    }
+    seams.push({ id: sm.id, color: sm.color, pairs, rev });
+  }
+  return { count, pos, parts, stretch: new Float32Array(stretch), bend: new Float32Array(bend), seamPairs: new Uint32Array(seamPairs), seams };
+}
+
+export class Cloth {
+  constructor(asm, body, fabricKey) {
+    this.asm = asm; this.body = body;
+    this.fabric = FABRICS[fabricKey] || FABRICS.medium;
+    const n = asm.count;
+    this.n = n;
+    this.pos = new Float32Array(asm.pos);
+    this.prev = new Float32Array(asm.pos);
+    this.vel = new Float32Array(n * 3);
+    this.inv = new Float32Array(n).fill(1);
+    this.time = 0;
+    this.grabbed = -1; this.grabTarget = [0, 0, 0];
+    this.substeps = n > 5000 ? 8 : 12;
+  }
+
+  grab(i, x, y, z) { if (this.grabbed >= 0 && this.grabbed !== i) this.release(); this.grabbed = i; this.inv[i] = 0; this.grabTarget = [x, y, z]; }
+  release() { if (this.grabbed >= 0) { this.inv[this.grabbed] = 1; this.grabbed = -1; } }
+
+  /** Largest remaining gap along any seam, in cm. */
+  seamGap() {
+    const { pos } = this, sp = this.asm.seamPairs; let g = 0;
+    for (let k = 0; k < sp.length; k += 2) { const a = sp[k] * 3, b = sp[k + 1] * 3; g = Math.max(g, Math.hypot(pos[a] - pos[b], pos[a + 1] - pos[b + 1], pos[a + 2] - pos[b + 2])); }
+    return g;
+  }
+
+  step(frameDt = 1 / 60) {
+    const { pos, prev, vel, inv, n, fabric } = this, { stretch, bend, seamPairs } = this.asm;
+    const dt = Math.min(frameDt, 1 / 30) / this.substeps, idt2 = 1 / (dt * dt);
+    const aS = fabric.stretch * idt2, aB = fabric.bend * idt2;
+    const drag = Math.max(0, 1 - fabric.drag * dt), vmax = 260;
+    for (let s = 0; s < this.substeps; s++) {
+      // Gravity eases in over the first second so seams close before the cloth drops.
+      const ramp = Math.min(1, this.time / 1.0), g = -981 * (0.06 + 0.94 * ramp * ramp);
+      // Seams pull gently at first, then firmly.
+      const aSeam = (this.time < 1.5 ? 3e-6 * (1 - this.time / 1.5) : 0) * idt2;
+      this.time += dt;
+      for (let i = 0; i < n; i++) {
+        const o = i * 3;
+        if (inv[i] === 0) { prev[o] = pos[o]; prev[o + 1] = pos[o + 1]; prev[o + 2] = pos[o + 2]; continue; }
+        let vx = vel[o] * drag, vy = (vel[o + 1] + g * dt) * drag, vz = vel[o + 2] * drag;
+        const sp = Math.sqrt(vx * vx + vy * vy + vz * vz);
+        if (sp > vmax) { const k = vmax / sp; vx *= k; vy *= k; vz *= k; }
+        prev[o] = pos[o]; prev[o + 1] = pos[o + 1]; prev[o + 2] = pos[o + 2];
+        pos[o] += vx * dt; pos[o + 1] += vy * dt; pos[o + 2] += vz * dt;
+      }
+      if (this.grabbed >= 0) {
+        // Move the held point a bounded distance per step towards the finger.
+        const o = this.grabbed * 3, t = this.grabTarget;
+        const dx = t[0] - pos[o], dy = t[1] - pos[o + 1], dz = t[2] - pos[o + 2], d = Math.hypot(dx, dy, dz), k = d > 0.5 ? 0.5 / d : 1;
+        pos[o] += dx * k; pos[o + 1] += dy * k; pos[o + 2] += dz * k;
+      }
+      solve(pos, inv, seamPairs, 2, aSeam, true);
+      solve(pos, inv, stretch, 3, aS, false);
+      solve(pos, inv, bend, 3, aB, false);
+      solve(pos, inv, seamPairs, 2, aSeam, true);
+      this.body.resolve(pos, prev, inv, n, 0.45, fabric.friction);
+      const idt = 1 / dt;
+      for (let o = 0; o < n * 3; o++) vel[o] = (pos[o] - prev[o]) * idt;
+    }
+    for (let o = 0; o < n * 3; o++) if (pos[o] !== pos[o]) return this.reset(); // NaN guard
+    return true;
+  }
+
+  reset() {
+    this.pos.set(this.asm.pos); this.prev.set(this.asm.pos); this.vel.fill(0); this.time = 0; this.release();
+    return false;
+  }
+}
+
+function solve(pos, inv, cons, stride, alpha, zeroRest) {
+  for (let k = 0; k < cons.length; k += stride) {
+    const i = cons[k], j = cons[k + 1], a = i * 3, b = j * 3;
+    const w = inv[i] + inv[j];
+    if (w === 0) continue;
+    const dx = pos[a] - pos[b], dy = pos[a + 1] - pos[b + 1], dz = pos[a + 2] - pos[b + 2];
+    const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    if (d < 1e-7) continue;
+    const c = zeroRest ? d : d - cons[k + 2];
+    const l = -c / (w + alpha) / d;
+    pos[a] += dx * l * inv[i]; pos[a + 1] += dy * l * inv[i]; pos[a + 2] += dz * l * inv[i];
+    pos[b] -= dx * l * inv[j]; pos[b + 1] -= dy * l * inv[j]; pos[b + 2] -= dz * l * inv[j];
+  }
+}

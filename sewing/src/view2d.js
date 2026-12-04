@@ -1,0 +1,195 @@
+// The 2D side: pattern pieces laid flat on a cutting-mat grid (10 cm squares).
+// Pan with one finger on the mat, pinch to zoom. What a tap or drag on a piece
+// does depends on the tool: Move, Shape (edit points) or Sew (join edges).
+
+import { bounds, edges, pathData } from './pattern.js';
+
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+export function createView2D(app, svg) {
+  const view = { x: -15, y: -15, k: 4 };
+  const size = () => svg.getBoundingClientRect();
+  const toWorld = e => { const r = size(); return [view.x + (e.clientX - r.left) / view.k, view.y + (e.clientY - r.top) / view.k]; };
+
+  function fit() {
+    const r = size(), ps = app.doc.garment.pieces;
+    if (!r.width || !ps.length) { view.x = -15; view.y = -25; view.k = Math.max(2, Math.min(5, r.width / 160 || 4)); return; }
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const p of ps) { const b = bounds(p); x0 = Math.min(x0, b.x0 + p.pos.x); y0 = Math.min(y0, b.y0 + p.pos.y); x1 = Math.max(x1, b.x1 + p.pos.x); y1 = Math.max(y1, b.y1 + p.pos.y); }
+    const padTop = 104, padBottom = 84, pad = 24;
+    view.k = Math.max(0.8, Math.min(9, Math.min((r.width - pad * 2) / (x1 - x0), (r.height - padTop - padBottom) / (y1 - y0))));
+    view.x = (x0 + x1) / 2 - r.width / 2 / view.k;
+    view.y = y0 - padTop / view.k;
+  }
+
+  function render() {
+    const r = size();
+    if (!r.width) return;
+    const k = view.k, px = n => +(n / k).toFixed(3), g = app.doc.garment, f = v => +v.toFixed(2);
+    svg.setAttribute('viewBox', `${f(view.x)} ${f(view.y)} ${f(r.width / k)} ${f(r.height / k)}`);
+    const gx = Math.floor(view.x / 10) * 10, gy = Math.floor(view.y / 10) * 10;
+    let h = `<defs>
+      <pattern id="g1" width="1" height="1" patternUnits="userSpaceOnUse"><path d="M1 0H0V1" class="grid1" stroke-width="${px(1)}"/></pattern>
+      <pattern id="g10" width="10" height="10" patternUnits="userSpaceOnUse">${k > 5 ? '<rect width="10" height="10" fill="url(#g1)"/>' : ''}<path d="M10 0H0V10" class="grid10" stroke-width="${px(1)}"/></pattern>
+    </defs><rect x="${gx}" y="${gy}" width="${Math.ceil(r.width / k / 10 + 2) * 10}" height="${Math.ceil(r.height / k / 10 + 2) * 10}" fill="url(#g10)"/>`;
+
+    const seamOf = new Map(); // "pieceId:edgeId" -> { seam, n }
+    g.seams.forEach((s, i) => { seamOf.set(`${s.a.p}:${s.a.e}`, { seam: s, n: i + 1 }); seamOf.set(`${s.b.p}:${s.b.e}`, { seam: s, n: i + 1 }); });
+    const order = g.pieces.slice().sort((a, b) => (a.id === app.sel.piece) - (b.id === app.sel.piece));
+    for (const p of order) {
+      const sel = p.id === app.sel.piece, es = edges(p), b = bounds(p);
+      h += `<g transform="translate(${f(p.pos.x)} ${f(p.pos.y)})">`;
+      h += `<path class="piece${sel ? ' sel' : ''}${p.placement ? ' placed' : ''}" d="${pathData(p)}" fill="${esc(p.color)}" stroke-width="${px(sel ? 2 : 1.25)}" data-h="piece" data-piece="${p.id}"/>`;
+      const fs = px(12);
+      const roomy = b.w * k > p.name.length * 7.6 + 8;
+      if (roomy || sel) h += `<text class="label" x="${f(b.cx)}" y="${f(b.cy)}" font-size="${fs}">${esc(p.name)}</text>`;
+      if (p.placement && roomy) h += `<text class="label sub" x="${f(b.cx)}" y="${f(b.cy + fs * 1.35)}" font-size="${px(10)}">on ${esc(app.snapLabel(p.placement.snap))}</text>`;
+      for (const e of es) {
+        const d = pathData(p, e.from, e.to), so = seamOf.get(`${p.id}:${e.id}`);
+        const pend = app.pendingEdge && app.pendingEdge.p === p.id && app.pendingEdge.e === e.id;
+        if (so) {
+          const on = app.sel.seam === so.seam.id, mid = e.poly[e.poly.length >> 1];
+          h += `<path class="seam${on ? ' on' : ''}" d="${d}" stroke="${esc(so.seam.color)}" stroke-width="${px(on ? 7 : 4)}"/>`;
+          if (k > 2.4) h += `<circle class="seam-n" cx="${f(mid[0])}" cy="${f(mid[1])}" r="${px(8)}" fill="${esc(so.seam.color)}"/><text class="seam-t" x="${f(mid[0])}" y="${f(mid[1])}" font-size="${px(10)}">${so.n}</text>`;
+        }
+        if (pend) h += `<path class="pending" d="${d}" stroke-width="${px(6)}"/>`;
+        if (app.tool === 'sew') h += `<path class="hit" d="${d}" stroke-width="${px(30)}" data-h="edge" data-piece="${p.id}" data-edge="${e.id}"/>`;
+      }
+      if (app.tool === 'sew') for (const e of es) h += `<circle class="corner" cx="${f(e.poly[0][0])}" cy="${f(e.poly[0][1])}" r="${px(3.5)}"/>`;
+      if (app.tool === 'edit' && sel) {
+        const n = p.pts.length;
+        p.pts.forEach((a, i) => {
+          const on = app.sel.seg === i;
+          h += `<path class="sg${on ? ' on' : ''}" d="${pathData(p, i, (i + 1) % n)}" stroke-width="${px(on ? 4 : 2)}"/>`;
+          h += `<path class="hit" d="${pathData(p, i, (i + 1) % n)}" stroke-width="${px(28)}" data-h="seg" data-piece="${p.id}" data-i="${i}"/>`;
+        });
+        p.pts.forEach((a, i) => {
+          if (!a.c) return;
+          const nb = p.pts[(i + 1) % n];
+          for (let c = 0; c < a.c.length; c += 2) {
+            const from = c === 0 && a.c.length === 4 ? a : c === 2 ? nb : null;
+            if (from) h += `<line class="arm" x1="${f(from.x)}" y1="${f(from.y)}" x2="${f(a.c[c])}" y2="${f(a.c[c + 1])}" stroke-width="${px(1)}"/>`;
+            else h += `<path class="arm" d="M${f(a.x)} ${f(a.y)}L${f(a.c[0])} ${f(a.c[1])}L${f(nb.x)} ${f(nb.y)}" stroke-width="${px(1)}"/>`;
+            h += `<circle class="ctl" cx="${f(a.c[c])}" cy="${f(a.c[c + 1])}" r="${px(6)}" stroke-width="${px(1.5)}"/>`;
+            h += `<circle class="hit-fill" cx="${f(a.c[c])}" cy="${f(a.c[c + 1])}" r="${px(20)}" data-h="ctl" data-piece="${p.id}" data-i="${i}" data-c="${c}"/>`;
+          }
+        });
+        p.pts.forEach((a, i) => {
+          const on = app.sel.pt === i, s = px(on ? 9 : 7);
+          h += a.smooth
+            ? `<circle class="pt${on ? ' on' : ''}" cx="${f(a.x)}" cy="${f(a.y)}" r="${s}" stroke-width="${px(1.5)}"/>`
+            : `<rect class="pt${on ? ' on' : ''}" x="${f(a.x - s)}" y="${f(a.y - s)}" width="${f(s * 2)}" height="${f(s * 2)}" stroke-width="${px(1.5)}"/>`;
+          h += `<circle class="hit-fill" cx="${f(a.x)}" cy="${f(a.y)}" r="${px(22)}" data-h="pt" data-piece="${p.id}" data-i="${i}"/>`;
+        });
+      }
+      h += '</g>';
+    }
+    svg.innerHTML = h;
+  }
+
+  // ----- gestures -----
+  const pointers = new Map();
+  let drag = null, pinch = null;
+
+  svg.addEventListener('pointerdown', e => {
+    svg.setPointerCapture(e.pointerId);
+    pointers.set(e.pointerId, [e.clientX, e.clientY]);
+    if (pointers.size === 2) {
+      if (drag && drag.changed) app.commit();
+      drag = null;
+      const [a, b] = [...pointers.values()];
+      pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), k: view.k };
+      return;
+    }
+    if (pointers.size > 2) return;
+    const t = e.target.closest('[data-h]'), w = toWorld(e);
+    drag = { kind: 'pan', sx: e.clientX, sy: e.clientY, wx: w[0], wy: w[1], vx: view.x, vy: view.y, moved: false, target: t ? { ...t.dataset } : null };
+    if (!t) return;
+    const d = t.dataset, piece = app.piece(d.piece);
+    if (!piece) return;
+    if (d.h === 'piece') { drag.kind = 'piece'; drag.piece = piece; drag.px = piece.pos.x; drag.py = piece.pos.y; }
+    else if (d.h === 'pt') {
+      drag.kind = 'pt'; drag.piece = piece; drag.i = +d.i; drag.orig = JSON.stringify(piece.pts);
+      app.sel.pt = +d.i; app.sel.seg = null; app.touch();
+    } else if (d.h === 'ctl') { drag.kind = 'ctl'; drag.piece = piece; drag.i = +d.i; drag.c = +d.c; drag.orig = JSON.stringify(piece.pts); }
+    else if (d.h === 'seg' || d.h === 'edge') { drag.kind = 'tap'; }
+  });
+
+  svg.addEventListener('pointermove', e => {
+    if (!pointers.has(e.pointerId)) return;
+    const prev = pointers.get(e.pointerId);
+    pointers.set(e.pointerId, [e.clientX, e.clientY]);
+    if (pinch && pointers.size === 2) {
+      const [a, b] = [...pointers.values()], r = size();
+      const d = Math.hypot(a[0] - b[0], a[1] - b[1]), mx = (a[0] + b[0]) / 2 - r.left, my = (a[1] + b[1]) / 2 - r.top;
+      const wx = view.x + mx / view.k, wy = view.y + my / view.k;
+      view.k = Math.max(0.6, Math.min(40, pinch.k * d / pinch.d));
+      // keep the point under the fingers in place, and follow the fingers as they move together
+      view.x = wx - mx / view.k - (e.clientX - prev[0]) / 2 / view.k;
+      view.y = wy - my / view.k - (e.clientY - prev[1]) / 2 / view.k;
+      render();
+      return;
+    }
+    if (!drag) return;
+    const dxp = e.clientX - drag.sx, dyp = e.clientY - drag.sy;
+    if (!drag.moved && Math.hypot(dxp, dyp) < 6) return;
+    drag.moved = true;
+    const dx = dxp / view.k, dy = dyp / view.k;
+    if (drag.kind === 'pan' || drag.kind === 'tap') { view.x = drag.vx - dx; view.y = drag.vy - dy; render(); return; }
+    drag.changed = true;
+    if (drag.kind === 'piece') {
+      if (app.sel.piece !== drag.piece.id) app.select(drag.piece.id);
+      drag.piece.pos.x = Math.round((drag.px + dx) * 2) / 2; drag.piece.pos.y = Math.round((drag.py + dy) * 2) / 2;
+    } else {
+      const o = JSON.parse(drag.orig), pts = drag.piece.pts, n = pts.length, sx = Math.round(dx * 4) / 4, sy = Math.round(dy * 4) / 4;
+      if (drag.kind === 'pt') {
+        const i = drag.i, pi = (i - 1 + n) % n;
+        pts[i].x = o[i].x + sx; pts[i].y = o[i].y + sy;
+        // the handles next to a point travel with it
+        if (o[i].c && o[i].c.length === 4) { pts[i].c[0] = o[i].c[0] + sx; pts[i].c[1] = o[i].c[1] + sy; }
+        if (o[pi].c && o[pi].c.length === 4) { pts[pi].c[2] = o[pi].c[2] + sx; pts[pi].c[3] = o[pi].c[3] + sy; }
+      } else { pts[drag.i].c[drag.c] = o[drag.i].c[drag.c] + sx; pts[drag.i].c[drag.c + 1] = o[drag.i].c[drag.c + 1] + sy; }
+    }
+    app.touch();
+  });
+
+  const up = e => {
+    if (!pointers.has(e.pointerId)) return;
+    pointers.delete(e.pointerId);
+    if (pinch) { if (pointers.size < 2) pinch = null; drag = null; return; }
+    const d = drag; drag = null;
+    if (!d) return;
+    if (d.changed) { app.commit(); return; }
+    if (d.moved) return;
+    // a tap
+    const t = d.target || {};
+    if (app.tool === 'sew') {
+      // Fat touch targets overlap near corners, so pick the edge that is really closest to the finger.
+      let best = null, bd = 24 / view.k;
+      for (const p of app.doc.garment.pieces) for (const ed of edges(p)) {
+        for (let i = 1; i < ed.poly.length; i++) {
+          const a = ed.poly[i - 1], b = ed.poly[i], ex = b[0] - a[0], ey = b[1] - a[1], qx = d.wx - p.pos.x - a[0], qy = d.wy - p.pos.y - a[1];
+          const tt = Math.max(0, Math.min(1, (qx * ex + qy * ey) / (ex * ex + ey * ey || 1))), dist = Math.hypot(qx - ex * tt, qy - ey * tt);
+          if (dist < bd) { bd = dist; best = [p.id, ed.id]; }
+        }
+      }
+      if (best) app.tapEdge(best[0], best[1]);
+      else { app.pendingEdge = null; app.select(t.h === 'piece' ? t.piece : null); }
+    }
+    else if (t.h === 'seg') { app.sel.piece = t.piece; app.sel.seg = +t.i; app.sel.pt = null; app.sel.tapAt = [d.wx, d.wy]; app.touch(); }
+    else if (t.h === 'piece') app.select(t.piece);
+    else app.select(null);
+  };
+  svg.addEventListener('pointerup', up);
+  svg.addEventListener('pointercancel', up);
+  svg.addEventListener('wheel', e => {
+    e.preventDefault();
+    const r = size(), mx = e.clientX - r.left, my = e.clientY - r.top, wx = view.x + mx / view.k, wy = view.y + my / view.k;
+    if (e.ctrlKey || !e.shiftKey) { view.k = Math.max(0.6, Math.min(40, view.k * Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0018)))); view.x = wx - mx / view.k; view.y = wy - my / view.k; }
+    else { view.x += e.deltaY / view.k; }
+    render();
+  }, { passive: false });
+  new ResizeObserver(render).observe(svg);
+
+  return { render, fit, view };
+}
