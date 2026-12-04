@@ -45,6 +45,12 @@ Without Supabase, saved items live in this browser on this device only.
 - **Diamond dart**: Shape tool, tap a piece, then **Add diamond dart**. In an SVG,
   any closed shape drawn inside a piece is imported as a cut-out; cut-outs with two
   or four corners are sewn closed as darts straight away.
+- **Cut**: Cut tool, drag a line right across a piece. It becomes two pieces; seams stay
+  on both halves, and a sewn edge that was cut in two stays sewn as two edges in a row.
+- **Glue**: Glue tool, tap a straight edge, then a straight edge of another piece. The
+  second piece moves over and the two become one. Edges of different length leave a step.
+- **Linked mirror**: Move tool, select a piece, **Linked mirror**. Reshaping either piece
+  (points, darts, drawstrings) changes the other. **Unlink mirror** separates them.
 - **Several pieces on one side of a seam**: Sew tool, tap the seam, **Add another edge**,
   then tap the edge. It joins the shorter side, end to end with the edges already there
   (one bodice waist to two skirt panels, for example).

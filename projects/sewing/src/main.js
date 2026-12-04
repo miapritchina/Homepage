@@ -4,6 +4,7 @@ import { FIELDS, MIA, POSES, STANDARD, statureOf, withStature } from './body.js'
 import { FABRICS } from './cloth.js';
 import { PIECE_COLORS, SEAM_COLORS, STARTERS, bounds, cutSeams, edgeById, edges, exampleDress, mirrored, onFabric, rings, seamSides, tidy, uid } from './pattern.js';
 import { importSvg, scalePieces } from './svgimport.js';
+import { cutPiece, gluePieces, syncTwin } from './surgery.js';
 import { autosave, store } from './store.js';
 import { reportError } from './telemetry.js';
 import { createView2D } from './view2d.js';
@@ -37,8 +38,33 @@ const app = {
     app.sel.piece = id; app.sel.seam = null;
     render();
   },
-  touch: () => render(),
-  commit() { pushHistory(); render(); },
+  touch() { syncTwin(app.doc.garment, app.piece(app.sel.piece)); render(); },
+  commit() { syncTwin(app.doc.garment, app.piece(app.sel.piece)); pushHistory(); render(); },
+  /** Cut every piece the line goes right across (or only the selected one, when it is one of them). */
+  cutAlong(p, q) {
+    const g = app.doc.garment, sel = app.piece(app.sel.piece);
+    let made = [], why = null;
+    for (const piece of g.pieces.slice()) {
+      if (sel && piece !== sel) continue;
+      const r = cutPiece(g, piece, p, q);
+      if (typeof r === 'string') why = r; else if (r) made = made.concat(r);
+    }
+    if (!made.length && sel) return (app.sel.piece = null, app.cutAlong(p, q));
+    if (!made.length) { toast(why || 'Draw the cut right across a piece, from outside it to outside it.'); return render(); }
+    app.sel = { piece: null, pt: null, seg: null, ring: 0, cord: null, seam: null };
+    pruneSeams(); app.commit();
+    toast(made.length === 2 ? `Cut into “${made[0].name}” and “${made[1].name}”.` : `Cut ${made.length / 2} pieces in two.`);
+  },
+  glueEdge(pid, eid) {
+    if (!app.pendingEdge) { app.pendingEdge = { p: pid, e: eid }; return render(); }
+    const a = app.pendingEdge; app.pendingEdge = null;
+    if (a.p === pid && a.e === eid) return render();
+    const A = app.piece(a.p), B = app.piece(pid), r = A && B ? gluePieces(app.doc.garment, A, a.e, B, eid) : 'Those pieces are gone.';
+    if (typeof r === 'string') { toast(r); return render(); }
+    app.sel = { piece: A.id, pt: null, seg: null, ring: 0, cord: null, seam: null };
+    pruneSeams(); app.commit();
+    toast(`Glued into one piece, “${A.name}”.`);
+  },
   tapEdge(pid, eid) {
     const g = app.doc.garment, existing = g.seams.find(s => seamSides(s).flat().some(e => e.p === pid && e.e === eid));
     if (app.joinSeam) {
@@ -206,12 +232,12 @@ function renderChrome() {
   let hint = '', acts = '';
   if (!g.pieces.length) hint = 'No pieces yet. Add one with “+ Piece”, or load the example dress from there.';
   else if (app.tool === 'move') {
-    hint = piece ? (piece.placement ? 'Drag to move the piece on the table.' : 'Now tap a point on the body to place this piece.') : 'Tap a piece to select it. Squares are 10 cm.';
-    if (piece) acts = `<b>${esc(piece.name)}</b><button data-act="rename">Rename</button><button data-act="dup">Duplicate</button><button data-act="mirror">Mirror copy</button><label class="swatch" title="Colour"><input type="color" data-act="color" value="${esc(piece.color)}"></label><button data-act="del" class="danger">Delete</button>`;
+    hint = piece ? (piece.twin && app.piece(piece.twin.id) ? 'Linked to its mirror image: reshape one and the other follows.' : piece.placement ? 'Drag to move the piece on the table.' : 'Now tap a point on the body to place this piece.') : 'Tap a piece to select it. Squares are 10 cm.';
+    if (piece) acts = `<b>${esc(piece.name)}</b><button data-act="rename">Rename</button><button data-act="dup">Duplicate</button>${piece.twin && app.piece(piece.twin.id) ? '<button data-act="unlink">Unlink mirror</button>' : '<button data-act="mirror">Linked mirror</button>'}<label class="swatch" title="Colour"><input type="color" data-act="color" value="${esc(piece.color)}"></label><button data-act="del" class="danger">Delete</button>`;
   } else if (app.tool === 'edit') {
     const r = piece ? app.sel.ring || 0 : 0, ring = piece && (rings(piece)[r] || piece.pts), cord = piece && app.sel.cord !== null && piece.cords?.[app.sel.cord];
     const cutActs = () => (edges(piece).some(e => e.ring === r && sewn(piece, e.id)) ? '' : '<button data-act="cut-sew">Sew closed as a dart</button>') + '<button data-act="cut-del" class="danger">Delete cut-out</button>';
-    if (!piece) hint = 'Tap a piece to reshape it.';
+    if (!piece) hint = 'Tap a piece to reshape it, or to add darts, pleats and a drawstring to it.';
     else if (cord) {
       hint = 'Drawstring. Drag its ends to move it. It pulls the fabric in along the line when you simulate.';
       acts = pullButtons('cord-pull', cord.pull) + '<button data-act="cord-del" class="danger">Delete drawstring</button>';
@@ -232,6 +258,11 @@ function renderChrome() {
       hint = 'Drag a point to move it. Tap an edge to add a point, a dart or a pleat.';
       acts = '<button data-act="diamond-add">Add diamond dart</button><button data-act="cord-add">Add drawstring</button>';
     }
+  } else if (app.tool === 'cut') {
+    hint = piece ? `Drag a line right across “${piece.name}” to cut it in two.` : 'Drag a line right across a piece to cut it in two. Seams stay on both halves.';
+  } else if (app.tool === 'glue') {
+    hint = app.pendingEdge ? 'Now tap the straight edge of another piece to glue it on. That piece moves over and the two become one.' : 'Tap a straight edge, then the edge of another piece to join them into one piece.';
+    if (app.pendingEdge) acts = '<button data-act="sew-cancel">Cancel</button>';
   } else if (app.tool === 'sew') {
     const seam = g.seams.find(s => s.id === app.sel.seam), info = seam && seamInfo(seam);
     if (app.joinSeam && g.seams.some(s => s.id === app.joinSeam)) { hint = 'Tap the edge to add to this seam. It joins the shorter side, end to end with the edges already there.'; acts = '<button data-act="sew-cancel">Cancel</button>'; }
@@ -245,7 +276,7 @@ function renderChrome() {
       hint = `Seam ${n}: ${info.label} (${fmt(info.ea.length)} and ${fmt(info.eb.length)}).`;
       acts = (info.warn && !seam.ok ? `<span class="warn">These edges differ by ${fmt(info.diff)}. The longer one will gather.</span><button data-act="seam-keep">Keep seam</button>` : '')
         + '<button data-act="seam-add">Add another edge</button>' + pullButtons('gather', seam.g) + `<button data-act="seam-flip">Reverse direction</button><button data-act="seam-del" class="danger">Remove seam</button>`;
-    } else hint = 'Tap an edge, then the edge to sew it to. Tap a coloured edge to change its seam.';
+    } else hint = 'Tap an edge, then the edge to sew it to (or gather it). Tap a coloured edge to change its seam.';
   }
   $('hint2d').textContent = hint;
   bar($('actions2d'), acts);
@@ -280,11 +311,14 @@ function act(name, target) {
   const pl = piece && piece.placement, ring = piece && (rings(piece)[app.sel.ring || 0] || piece.pts);
   switch (name) {
     case 'rename': return askText('Rename piece', 'Name', piece.name).then(v => { if (v) { piece.name = v; app.commit(); } });
-    case 'dup': { const c = clone(piece); c.id = uid('p'); c.name = `${piece.name} copy`; c.placement = null; copyOwnSeams(piece, c); return addPieces([c]); }
+    case 'unlink': { const t = app.piece(piece.twin.id); if (t) delete t.twin; delete piece.twin; return app.commit(); }
+    case 'dup': { const c = clone(piece); delete c.twin; c.id = uid('p'); c.name = `${piece.name} copy`; c.placement = null; copyOwnSeams(piece, c); return addPieces([c]); }
     case 'del': return removePiece(piece.id);
     case 'color': piece.color = target.value; return app.commit();
     case 'mirror': {
-      const c = mirrored(piece);
+      const c = mirrored(piece), ax = bounds(piece).cx;
+      if (piece.twin) { const old = app.piece(piece.twin.id); if (old) delete old.twin; }
+      piece.twin = { id: c.id, ax }; c.twin = { id: piece.id, ax };
       if (pl) { const sn = app.body.snaps.find(s => s.id === pl.snap); c.placement = { ...pl, snap: sn ? sn.mirror : pl.snap, du: -(pl.du || 0), rot: -(pl.rot || 0) }; }
       copyOwnSeams(piece, c);
       return addPieces([c]);
@@ -540,6 +574,7 @@ function validGarment(g) {
     for (const q of all) { if (![1, 2, 3].includes(q.dart)) delete q.dart; if (!(num(q.g) && q.g >= 0.3 && q.g < 1)) delete q.g; if (q.en !== undefined) q.en = String(q.en).slice(0, 30); }
     p.cords = (Array.isArray(p.cords) ? p.cords : []).filter(c => c && [c.a, c.b].every(v => Array.isArray(v) && v.length === 2 && v.every(num))).slice(0, 20).map(c => ({ a: c.a, b: c.b, pull: num(c.pull) ? Math.max(0.3, Math.min(1, c.pull)) : 1 }));
     if (!p.cords.length) delete p.cords;
+    if (!(p.twin && id(p.twin.id) && num(p.twin.ax))) delete p.twin; else p.twin = { id: p.twin.id, ax: p.twin.ax };
     p.name = String(p.name || 'Piece').slice(0, 60); p.color = colour(p.color) || PIECE_COLORS[0];
     p.nextPt = Math.max(...all.map(q => q.id)) + 1;
     const pl = p.placement;

@@ -58,9 +58,9 @@ export function createView2D(app, svg) {
           if (k > 2.4) h += `<text class="label sub gather-t" x="${f(q[0])}" y="${f(q[1])}" font-size="${px(10)}">${Math.round(pull * 100)}%</text>`;
         }
         if (pend) h += `<path class="pending" d="${d}" stroke-width="${px(6)}"/>`;
-        if (app.tool === 'sew') h += `<path class="hit" d="${d}" stroke-width="${px(30)}" data-h="edge" data-piece="${p.id}" data-edge="${e.id}"/>`;
+        if (app.tool === 'sew' || app.tool === 'glue') h += `<path class="hit" d="${d}" stroke-width="${px(30)}" data-h="edge" data-piece="${p.id}" data-edge="${e.id}"/>`;
       }
-      if (app.tool === 'sew') for (const e of es) h += `<circle class="corner" cx="${f(e.poly[0][0])}" cy="${f(e.poly[0][1])}" r="${px(3.5)}"/>`;
+      if (app.tool === 'sew' || app.tool === 'glue') for (const e of es) h += `<circle class="corner" cx="${f(e.poly[0][0])}" cy="${f(e.poly[0][1])}" r="${px(3.5)}"/>`;
       (p.cords || []).forEach((c, ci) => {
         const on = sel && app.sel.cord === ci;
         h += `<line class="cord${on ? ' on' : ''}" x1="${f(c.a[0])}" y1="${f(c.a[1])}" x2="${f(c.b[0])}" y2="${f(c.b[1])}" stroke-width="${px(on ? 3 : 2)}" stroke-dasharray="${px(7)} ${px(5)}"/>`;
@@ -101,19 +101,20 @@ export function createView2D(app, svg) {
       });
       h += '</g>';
     }
+    if (cutLine) h += `<line class="cutline" x1="${f(cutLine[0][0])}" y1="${f(cutLine[0][1])}" x2="${f(cutLine[1][0])}" y2="${f(cutLine[1][1])}" stroke-width="${px(2.5)}" stroke-dasharray="${px(8)} ${px(5)}"/>`;
     svg.innerHTML = h;
   }
 
   // ----- gestures -----
   const pointers = new Map();
-  let drag = null, pinch = null;
+  let drag = null, pinch = null, cutLine = null;
 
   svg.addEventListener('pointerdown', e => {
     svg.setPointerCapture(e.pointerId);
     pointers.set(e.pointerId, [e.clientX, e.clientY]);
     if (pointers.size === 2) {
       if (drag && drag.changed) app.commit();
-      drag = null;
+      drag = null; cutLine = null;
       const [a, b] = [...pointers.values()];
       pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), k: view.k };
       return;
@@ -121,6 +122,7 @@ export function createView2D(app, svg) {
     if (pointers.size > 2) return;
     const t = e.target.closest('[data-h]'), w = toWorld(e);
     drag = { kind: 'pan', sx: e.clientX, sy: e.clientY, wx: w[0], wy: w[1], vx: view.x, vy: view.y, moved: false, target: t ? { ...t.dataset } : null };
+    if (app.tool === 'cut') { drag.kind = 'cut'; return; }
     if (!t) return;
     const d = t.dataset, piece = app.piece(d.piece);
     if (!piece) return;
@@ -157,6 +159,7 @@ export function createView2D(app, svg) {
     if (!drag.moved && Math.hypot(dxp, dyp) < 6) return;
     drag.moved = true;
     const dx = dxp / view.k, dy = dyp / view.k;
+    if (drag.kind === 'cut') { cutLine = [[drag.wx, drag.wy], toWorld(e)]; render(); return; }
     if (drag.kind === 'pan' || drag.kind === 'tap') { view.x = drag.vx - dx; view.y = drag.vy - dy; render(); return; }
     drag.changed = true;
     if (drag.kind === 'piece') {
@@ -183,11 +186,12 @@ export function createView2D(app, svg) {
     if (pinch) { if (pointers.size < 2) pinch = null; drag = null; return; }
     const d = drag; drag = null;
     if (!d) return;
+    if (d.kind === 'cut') { const line = cutLine; cutLine = null; if (line && Math.hypot(line[1][0] - line[0][0], line[1][1] - line[0][1]) > 1) app.cutAlong(line[0], line[1]); else render(); return; }
     if (d.changed) { app.commit(); return; }
     if (d.moved) return;
     // a tap
     const t = d.target || {};
-    if (app.tool === 'sew') {
+    if (app.tool === 'sew' || app.tool === 'glue') {
       // Fat touch targets overlap near corners, so pick the edge that is really closest to the finger.
       let best = null, bd = 24 / view.k;
       for (const p of app.doc.garment.pieces) for (const ed of edges(p)) {
@@ -197,7 +201,7 @@ export function createView2D(app, svg) {
           if (dist < bd) { bd = dist; best = [p.id, ed.id]; }
         }
       }
-      if (best) app.tapEdge(best[0], best[1]);
+      if (best) (app.tool === 'glue' ? app.glueEdge : app.tapEdge)(best[0], best[1]);
       else { app.pendingEdge = null; app.select(t.h === 'piece' ? t.piece : null); }
     }
     else if (t.h === 'seg') { app.sel.piece = t.piece; app.sel.seg = +t.i; app.sel.ring = +t.r; app.sel.pt = app.sel.cord = null; app.sel.tapAt = [d.wx, d.wy]; app.touch(); }
