@@ -315,7 +315,29 @@ function render() {
   } catch (err) { reportError(err, 'render'); }
 }
 
-function bar(el, html) { if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; } el.hidden = !html; }
+// Small diagrams on the drafting buttons, in the manner of pattern-making step drawings: outlined panels, a shaded gap where volume is added.
+const ACT_ICONS = {
+  'cut-start': '<path d="M4 5.500h16v13H4z"/><path d="M14.500 2.500 9.500 21.500"/>',
+  'spread-start': '<path class="v" d="M9 5.500h6v13H9z"/><path d="M2 5.500h7v13H2zM15 5.500h7v13h-7z"/><path d="M12 10v4M10 12h4"/>',
+  'glue-start': '<path d="M6.500 5.500h11v13h-11z"/><path d="M12 5.500v13" stroke-dasharray="2 2"/><path d="M.8 12h3.400m-1.600-1.800L4.400 12l-1.800 1.800M23.200 12h-3.400m1.600-1.800L19.600 12l1.800 1.800"/>',
+  mirror: '<path d="M10 5.500H3.500v13H10"/><path d="M14 5.500h6.500v13H14" stroke-dasharray="2 2"/><path d="M12 3v18"/>',
+  unfold: '<path d="M12 6.500H4.500v12H12"/><path d="M12 6.500h7.500v12H12M12 6.500v12" stroke-dasharray="2 2"/><path d="M8 3.800c2.500-1.800 5.500-1.800 8 0m0 0-2.300-.2m2.300.2-.5-2.200"/>',
+  'dart-add': '<path d="M4 5.500h16v13h-5.500L12 9.500l-2.500 9H4z"/>',
+  'diamond-add': '<path d="M4 4.500h16v15H4z"/><path d="M12 7l2.500 5-2.500 5-2.500-5z"/>',
+  'dart-move': '<path d="M3 4.500h14v13h-4.500L10 9l-2.500 8.500H3z"/><path d="M14 21.500c3.500-.5 6.500-3 7.500-6.500m0 0-2.200 1.200m2.200-1.200.9 2.300"/>',
+  'dart-true': '<path d="M5.500 20.500 12 4l6.500 16.500"/><path d="M7.300 12.600l2.600 1M16.700 12.600l-2.600 1"/>',
+  'cord-add': '<path d="M4 4.500h16v15H4z"/><path d="M4 12c1.300-2.400 2.700-2.400 4 0s2.700 2.400 4 0 2.700-2.400 4 0 2.700 2.400 4 0"/>',
+  pleats: '<path d="M2.500 8h3.500l2.500 7 2.500-7h2l2.500 7 2.500-7h3.500"/><path d="M2.500 19h19" stroke-dasharray="2 2"/>',
+  drawstring: '<path d="M2.500 9c1.200-3 2.400-3 3.600 0s2.400 3 3.600 0 2.400-3 3.600 0 2.400 3 3.600 0 2.400-3 3.600 0"/><path d="M2.500 17h19m-19 0 2-1.800m-2 1.800 2 1.800m17-1.800-2-1.800m2 1.800-2 1.800"/>',
+  'seg-len': '<path d="M2.500 8.500h19v7h-19z"/><path d="M6.500 8.500v3M10.200 8.500v4M13.900 8.500v3M17.600 8.500v4"/>',
+};
+function bar(el, html) {
+  if (el.dataset.html !== html) {
+    el.innerHTML = html; el.dataset.html = html;
+    for (const b of el.querySelectorAll('button[data-act]')) { const i = ACT_ICONS[b.dataset.act]; if (i) b.insertAdjacentHTML('afterbegin', `<svg class="ai" viewBox="0 0 24 24" aria-hidden="true">${i}</svg>`); }
+  }
+  el.hidden = !html;
+}
 
 const HINT_ICONS = {
   cut: '<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M8.5 7.6 21 19M8.5 16.4 21 5"/>',
@@ -1010,6 +1032,26 @@ $('fabric').addEventListener('click', e => openMenu(e.currentTarget, Object.entr
 $('tools').addEventListener('click', e => { const t = e.target.dataset.tool; if (!t) return; app.tool = t; app.pendingEdge = app.joinSeam = null; app.mode = null; app.cutPts = []; app.draft = null; app.sel.pt = app.sel.seg = app.sel.cord = null; if (t !== 'sew') app.sel.seam = null; render(); });
 $('views').addEventListener('click', e => openMenu(e.currentTarget, '<button data-view="front">Front</button><button data-view="side">Side</button><button data-view="back">Back</button>'));
 $('undo').addEventListener('click', undo); $('redo').addEventListener('click', redo);
+// Two fingers tapped together undo, three redo.
+{
+  const pts = new Map(); let tap = null;
+  const split = $('split'), end = e => {
+    if (!pts.delete(e.pointerId) || pts.size || !tap) return;
+    const t = tap; tap = null;
+    if (!t.ok || e.type !== 'pointerup' || e.timeStamp - t.t > 350 || t.n < 2 || t.n > 3) return;
+    const stack = t.n === 2 ? undoStack.length > 1 : redoStack.length;
+    if (stack) (t.n === 2 ? undo : redo)();
+    toast(stack ? (t.n === 2 ? 'Undone' : 'Redone') : t.n === 2 ? 'Nothing to undo' : 'Nothing to redo', 1200);
+  };
+  split.addEventListener('pointerdown', e => {
+    if (e.pointerType !== 'touch') return;
+    if (!pts.size) tap = { t: e.timeStamp, n: 0, ok: true };
+    pts.set(e.pointerId, [e.clientX, e.clientY]);
+    if (tap) { tap.n = Math.max(tap.n, pts.size); if (e.target.closest('button, input, select, .actions')) tap.ok = false; }
+  }, true);
+  split.addEventListener('pointermove', e => { const q = pts.get(e.pointerId); if (q && tap && Math.hypot(e.clientX - q[0], e.clientY - q[1]) > 12) tap.ok = false; }, true);
+  split.addEventListener('pointerup', end, true); split.addEventListener('pointercancel', end, true);
+}
 $('simulate').addEventListener('click', () => {
   if (view3d.running) view3d.pause();
   else if (!view3d.play()) toast('Put at least one piece on the body first: select a piece, then choose a place with “Put on body”.');

@@ -234,10 +234,13 @@ details .field:last-child { border-bottom: 0; }
   #pane3d .pane-tools .grow { display: none; }
 }
 }
-.field select { height: 38px; max-width: 62%; padding: 0 8px; background: var(--paper); border: 1px solid var(--rule-strong); border-radius: 7px; font-size: 16px; }
+.field select { height: 38px; width: 62%; min-width: 0; padding: 0 8px; background: var(--paper); border: 1px solid var(--rule-strong); border-radius: 7px; font-size: 16px; }
 .vars { margin: 10px 0 0; }
 .btn.small { min-height: 34px; padding: 0 10px; font-size: 12px; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; max-height: 132px; overflow-y: auto; margin-top: 6px; }
 .chips button { min-height: 32px; padding: 0 8px; background: var(--paper); border: 1px solid var(--rule); border-radius: 16px; font-size: 12px; }
 .chips small { color: var(--muted); }
 .modal.fx .num input { width: 170px; text-align: left; }
+
+.actions .ai { width: 22px; height: 22px; margin-right: 6px; vertical-align: -6px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.actions .ai .v { fill: currentColor; stroke: none; opacity: 0.22; }
