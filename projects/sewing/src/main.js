@@ -911,6 +911,7 @@ async function accountClick(b) {
 // ---------- add pieces ----------
 
 const menu = $('menu');
+menu.addEventListener('toggle', e => document.body.classList.toggle('menu-open', e.newState === 'open'));
 $('add-piece').addEventListener('click', e => openMenu(e.currentTarget, `<button data-starter="draw">Draw a piece</button><button data-starter="rect">Rectangle…</button><hr>${Object.entries(STARTERS).map(([k, s]) => `<button data-starter="${k}">${s.label}</button>`).join('')}<hr><button data-starter="svg">Import SVG file…</button><button data-starter="example">Load example dress</button>`));
 $('pose').addEventListener('click', e => openMenu(e.currentTarget, Object.entries(POSES).map(([k, p]) => `<button data-pose="${k}"${k === app.doc.pose ? ' aria-current="true"' : ''}>${p.label}</button>`).join('')));
 menu.addEventListener('click', async e => {
