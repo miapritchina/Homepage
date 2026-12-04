@@ -5,7 +5,7 @@
 // each pair of neighbouring triangles resist bending, and seams are
 // zero-length constraints between matching points of two sewn edges.
 
-import { bounds, edges, meshPiece } from './pattern.js';
+import { bounds, edges, meshPiece, seamSides } from './pattern.js';
 
 export const FABRICS = {
   light: { label: 'Light', hint: 'voile, lining', bend: 4e-4, stretch: 4e-8, drag: 2.2, friction: 0.35 },
@@ -31,16 +31,14 @@ export function placer(piece, body, placement = piece.placement) {
 export function assemble(garment, body, h = 2.2, cache = null) {
   const placed = garment.pieces.filter(p => p.placement);
   const byId = new Map(placed.map(p => [p.id, p]));
-  const live = garment.seams.filter(s => byId.has(s.a.p) && byId.has(s.b.p));
-  // Sewn edges get the same number of segments on both sides.
-  const segs = new Map(placed.map(p => [p.id, {}]));
   const lens = new Map(placed.map(p => [p.id, Object.fromEntries(edges(p).map(e => [e.id, e.length]))]));
-  for (const s of live) {
-    const la = lens.get(s.a.p)[s.a.e], lb = lens.get(s.b.p)[s.b.e];
-    if (la === undefined || lb === undefined) continue;
-    const n = Math.max(2, Math.round(Math.max(la, lb) / h));
-    segs.get(s.a.p)[s.a.e] = Math.max(segs.get(s.a.p)[s.a.e] || 0, n);
-    segs.get(s.b.p)[s.b.e] = Math.max(segs.get(s.b.p)[s.b.e] || 0, n);
+  // A side of a seam may be several edges in a row; the ones whose piece is on the body take part.
+  const live = garment.seams.map(sm => ({ sm, sides: seamSides(sm).map(sd => sd.filter(e => byId.has(e.p) && lens.get(e.p)[e.e] !== undefined)) })).filter(x => x.sides[0].length && x.sides[1].length);
+  // Both sides of a seam get about the same number of segments, shared out along each side by length.
+  const segs = new Map(placed.map(p => [p.id, {}]));
+  for (const { sides } of live) {
+    const L = sides.map(sd => sd.reduce((t, e) => t + lens.get(e.p)[e.e], 0)), most = Math.max(L[0], L[1]);
+    sides.forEach((sd, k) => { for (const e of sd) { const sg = segs.get(e.p); sg[e.e] = Math.max(sg[e.e] || 0, 2, Math.round(lens.get(e.p)[e.e] / (L[k] || 1) * most / h)); } });
   }
 
   const parts = [], stretch = [], bend = [];
@@ -82,20 +80,43 @@ export function assemble(garment, body, h = 2.2, cache = null) {
 
   const seamPairs = [], seams = [];
   const partOf = new Map(parts.map(p => [p.id, p]));
-  for (const sm of live) {
-    const pa = partOf.get(sm.a.p), pb = partOf.get(sm.b.p), ra = pa.mesh.rim[sm.a.e], rb = pb.mesh.rim[sm.b.e];
-    if (!ra || !rb) continue;
-    const A = ra.map(i => pa.start + i), B = rb.map(i => pb.start + i);
-    const dist = (i, j) => Math.hypot(pos[i * 3] - pos[j * 3], pos[i * 3 + 1] - pos[j * 3 + 1], pos[i * 3 + 2] - pos[j * 3 + 2]);
-    const a0 = A[0], a1 = A[A.length - 1], b0 = B[0], b1 = B[B.length - 1];
-    const rev = sm.rev ?? (dist(a0, b1) + dist(a1, b0) < dist(a0, b0) + dist(a1, b1));
-    const N = Math.max(A.length, B.length) - 1, pairs = [];
-    for (let k = 0; k <= N; k++) {
-      const ia = Math.round(k * (A.length - 1) / N), ib = Math.round(k * (B.length - 1) / N);
-      const i = A[ia], j = B[rev ? B.length - 1 - ib : ib];
-      if (i !== j) { pairs.push(i, j); seamPairs.push(i, j); }
+  const dist = (i, j) => Math.hypot(pos[i * 3] - pos[j * 3], pos[i * 3 + 1] - pos[j * 3 + 1], pos[i * 3 + 2] - pos[j * 3 + 2]);
+  const flip = c => { c.ids.reverse(); c.loc.reverse(); };
+  // Join a row of edges into one line of vertices, each with its place (0 to 1) along the line, measured on the flat pattern.
+  const line = chain => {
+    const ids = [], t = []; let L = 0;
+    for (const c of chain) {
+      const xy = c.part.mesh.xy;
+      c.loc.forEach((v, k) => { if (k) L += Math.hypot(xy[v * 2] - xy[c.loc[k - 1] * 2], xy[v * 2 + 1] - xy[c.loc[k - 1] * 2 + 1]); ids.push(c.ids[k]); t.push(L); });
     }
-    if (sm.g > 0 && sm.g < 1) { pa.pull(ra, sm.g); pb.pull(rb, sm.g); }
+    return { ids, t: t.map(v => v / (L || 1)) };
+  };
+  for (const { sm, sides } of live) {
+    const [ca, cb] = sides.map(sd => sd.map(e => { const part = partOf.get(e.p), r = part.mesh.rim[e.e]; return r && { part, loc: r.slice(), ids: r.map(i => part.start + i) }; }).filter(Boolean));
+    if (!ca.length || !cb.length) continue;
+    // Side A keeps the order its edges were added in; each one turns so it carries on from the one before.
+    for (let k = 1; k < ca.length; k++) { const end = ca[k - 1].ids[ca[k - 1].ids.length - 1], c = ca[k]; if (dist(end, c.ids[c.ids.length - 1]) < dist(end, c.ids[0])) flip(c); }
+    const A = line(ca);
+    let rev;
+    if (cb.length > 1) {
+      // Several edges on side B: lay them along side A in the order they sit on the body.
+      const near = v => { let best = 0, bd = Infinity; A.ids.forEach((u, k) => { const d = dist(u, v); if (d < bd) { bd = d; best = k; } }); return A.t[best]; };
+      for (const c of cb) { const s0 = near(c.ids[0]), s1 = near(c.ids[c.ids.length - 1]); if (s0 > s1) flip(c); c.at = (s0 + s1) / 2; }
+      cb.sort((p, q) => p.at - q.at);
+      rev = sm.rev === true;
+    }
+    const B = line(cb);
+    if (rev === undefined) {
+      const a0 = A.ids[0], a1 = A.ids[A.ids.length - 1], b0 = B.ids[0], b1 = B.ids[B.ids.length - 1];
+      rev = sm.rev ?? (dist(a0, b1) + dist(a1, b0) < dist(a0, b0) + dist(a1, b1));
+    }
+    const tb = B.t.map(v => (rev ? 1 - v : v)), pairs = [], done = new Set();
+    const join = (i, j) => { const key = i < j ? i * 1e6 + j : j * 1e6 + i; if (i !== j && !done.has(key)) { done.add(key); pairs.push(i, j); seamPairs.push(i, j); } };
+    const nearest = (ts, v) => { let best = 0, bd = Infinity; for (let k = 0; k < ts.length; k++) { const d = Math.abs(ts[k] - v); if (d < bd) { bd = d; best = k; } } return best; };
+    // Every vertex on each side is stitched to the vertex opposite it.
+    A.ids.forEach((i, k) => join(i, B.ids[nearest(tb, A.t[k])]));
+    B.ids.forEach((j, k) => join(A.ids[nearest(A.t, tb[k])], j));
+    if (sm.g > 0 && sm.g < 1) for (const c of [...ca, ...cb]) c.part.pull(c.loc, sm.g);
     seams.push({ id: sm.id, color: sm.color, pairs, rev });
   }
   return { count, pos, parts, stretch: new Float32Array(stretch), bend: new Float32Array(bend), seamPairs: new Uint32Array(seamPairs), seams };

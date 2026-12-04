@@ -45,6 +45,9 @@ Without Supabase, saved items live in this browser on this device only.
 - **Diamond dart**: Shape tool, tap a piece, then **Add diamond dart**. In an SVG,
   any closed shape drawn inside a piece is imported as a cut-out; cut-outs with two
   or four corners are sewn closed as darts straight away.
+- **Several pieces on one side of a seam**: Sew tool, tap the seam, **Add another edge**,
+  then tap the edge. It joins the shorter side, end to end with the edges already there
+  (one bodice waist to two skirt panels, for example).
 - **Gathers**: Sew tool, tap an edge or a seam and pick **Pull in to** 85, 70 or 55%.
   Sewing a long edge to a shorter one also gathers the long one.
 - **Drawstring**: Shape tool, tap a piece, then **Add drawstring**. Drag the ends of

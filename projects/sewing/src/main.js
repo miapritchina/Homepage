@@ -2,7 +2,7 @@
 
 import { FIELDS, MIA, POSES, STANDARD, statureOf, withStature } from './body.js';
 import { FABRICS } from './cloth.js';
-import { PIECE_COLORS, SEAM_COLORS, STARTERS, bounds, cutSeams, edgeById, edges, exampleDress, mirrored, onFabric, rings, tidy, uid } from './pattern.js';
+import { PIECE_COLORS, SEAM_COLORS, STARTERS, bounds, cutSeams, edgeById, edges, exampleDress, mirrored, onFabric, rings, seamSides, tidy, uid } from './pattern.js';
 import { importSvg, scalePieces } from './svgimport.js';
 import { autosave, store } from './store.js';
 import { reportError } from './telemetry.js';
@@ -32,6 +32,7 @@ const app = {
   piece: id => app.doc.garment.pieces.find(p => p.id === id) || null,
   snapLabel: id => app.body?.snaps.find(s => s.id === id)?.label || 'body',
   select(id) {
+    app.joinSeam = null;
     if (app.sel.piece !== id) { app.sel.pt = app.sel.seg = app.sel.cord = null; app.sel.ring = 0; app.preview = null; }
     app.sel.piece = id; app.sel.seam = null;
     render();
@@ -39,7 +40,17 @@ const app = {
   touch: () => render(),
   commit() { pushHistory(); render(); },
   tapEdge(pid, eid) {
-    const g = app.doc.garment, existing = g.seams.find(s => (s.a.p === pid && s.a.e === eid) || (s.b.p === pid && s.b.e === eid));
+    const g = app.doc.garment, existing = g.seams.find(s => seamSides(s).flat().some(e => e.p === pid && e.e === eid));
+    if (app.joinSeam) {
+      // Adding one more edge to a seam: it goes on the side that is still short.
+      const seam = g.seams.find(s => s.id === app.joinSeam), info = seam && seamInfo(seam);
+      app.joinSeam = null;
+      if (!info) return render();
+      if (existing) { toast(existing === seam ? 'That edge is already part of this seam.' : 'That edge is already sewn. Remove its seam first.'); return render(); }
+      (info.la <= info.lb ? (seam.ax ||= []) : (seam.bx ||= [])).push({ p: pid, e: eid });
+      delete seam.ok; app.sel.seam = seam.id;
+      return app.commit();
+    }
     if (!app.pendingEdge) {
       if (existing) { app.sel.seam = existing.id; app.sel.piece = null; }
       else { app.pendingEdge = { p: pid, e: eid }; app.sel.seam = null; }
@@ -92,10 +103,11 @@ function toast(text, ms = 4200) {
   setTimeout(() => el.remove(), ms);
 }
 function seamInfo(seam) {
-  const pa = app.piece(seam.a.p), pb = app.piece(seam.b.p), ea = pa && edgeById(pa, seam.a.e), eb = pb && edgeById(pb, seam.b.e);
-  if (!ea || !eb) return null;
-  const diff = Math.abs(ea.length - eb.length), rel = diff / Math.max(ea.length, eb.length);
-  return { pa, pb, ea, eb, diff, rel, warn: rel > 0.1 && diff > 1.5, label: `${pa.name} ${ea.name} to ${pb.name} ${eb.name}` };
+  const sides = seamSides(seam).map(sd => sd.map(e => { const p = app.piece(e.p), ed = p && edgeById(p, e.e); return ed ? { p, ed } : null; }));
+  if (sides.some(sd => sd.some(x => !x))) return null;
+  const [la, lb] = sides.map(sd => sd.reduce((t, x) => t + x.ed.length, 0)), names = sd => sd.map(x => `${x.p.name} ${x.ed.name}`).join(' + ');
+  const diff = Math.abs(la - lb), rel = diff / Math.max(la, lb);
+  return { la, lb, ea: { length: la }, eb: { length: lb }, diff, rel, warn: rel > 0.1 && diff > 1.5, label: `${names(sides[0])} to ${names(sides[1])}`, parts: sides[0].length + sides[1].length };
 }
 function addSeam(a, b, rev) {
   const g = app.doc.garment, used = new Set(g.seams.map(s => s.color));
@@ -103,7 +115,7 @@ function addSeam(a, b, rev) {
   g.seams.push(seam);
   return seam;
 }
-const sewn = (piece, edgeId) => app.doc.garment.seams.some(s => (s.a.p === piece.id && s.a.e === edgeId) || (s.b.p === piece.id && s.b.e === edgeId));
+const sewn = (piece, edgeId) => app.doc.garment.seams.some(s => seamSides(s).flat().some(e => e.p === piece.id && e.e === edgeId));
 /** Sew a cut-out closed as a dart, where its shape allows. Returns how many seams were added. */
 function sewCut(piece, r) {
   const todo = cutSeams(piece, r).filter(s => !sewn(piece, s.a.e) && !sewn(piece, s.b.e));
@@ -111,10 +123,17 @@ function sewCut(piece, r) {
   return todo.length;
 }
 const pullButtons = (act, cur) => '<span class="lbl">Pull in to</span>' + [[1, 'Off'], [0.85, '85%'], [0.7, '70%'], [0.55, '55%']].map(([v, l]) => `<button data-act="${act}" data-v="${v}" aria-pressed="${(cur > 0 && cur < 1 ? cur : 1) === v}">${l}</button>`).join('');
-/** Remove seams whose piece or edge no longer exists. */
+/** Drop the ends of seams whose piece or edge no longer exists, and seams left with nothing on one side. */
 function pruneSeams() {
-  const g = app.doc.garment;
-  g.seams = g.seams.filter(s => seamInfo(s));
+  const g = app.doc.garment, ok = e => { const p = app.piece(e.p); return p && edgeById(p, e.e); };
+  g.seams = g.seams.filter(s => {
+    const [A, B] = seamSides(s).map(sd => sd.filter(ok));
+    if (!A.length || !B.length) return false;
+    s.a = A[0]; s.b = B[0];
+    if (A.length > 1) s.ax = A.slice(1); else delete s.ax;
+    if (B.length > 1) s.bx = B.slice(1); else delete s.bx;
+    return true;
+  });
 }
 function addPieces(list) {
   const g = app.doc.garment;
@@ -130,7 +149,7 @@ function addPieces(list) {
 function removePiece(id) {
   const g = app.doc.garment;
   g.pieces = g.pieces.filter(p => p.id !== id);
-  g.seams = g.seams.filter(s => s.a.p !== id && s.b.p !== id);
+  pruneSeams();
   if (app.sel.piece === id) app.sel.piece = null;
   app.commit();
 }
@@ -215,7 +234,8 @@ function renderChrome() {
     }
   } else if (app.tool === 'sew') {
     const seam = g.seams.find(s => s.id === app.sel.seam), info = seam && seamInfo(seam);
-    if (app.pendingEdge) {
+    if (app.joinSeam && g.seams.some(s => s.id === app.joinSeam)) { hint = 'Tap the edge to add to this seam. It joins the shorter side, end to end with the edges already there.'; acts = '<button data-act="sew-cancel">Cancel</button>'; }
+    else if (app.pendingEdge) {
       const pe = app.piece(app.pendingEdge.p), ed = pe && edgeById(pe, app.pendingEdge.e);
       hint = 'Now tap the edge to sew it to. Or gather this edge on its own, like elastic.';
       acts = (ed && !ed.dart ? pullButtons('gather', ed.gather) : '') + '<button data-act="sew-cancel">Cancel</button>';
@@ -224,7 +244,7 @@ function renderChrome() {
       const n = g.seams.indexOf(seam) + 1;
       hint = `Seam ${n}: ${info.label} (${fmt(info.ea.length)} and ${fmt(info.eb.length)}).`;
       acts = (info.warn && !seam.ok ? `<span class="warn">These edges differ by ${fmt(info.diff)}. The longer one will gather.</span><button data-act="seam-keep">Keep seam</button>` : '')
-        + pullButtons('gather', seam.g) + `<button data-act="seam-flip">Reverse direction</button><button data-act="seam-del" class="danger">Remove seam</button>`;
+        + '<button data-act="seam-add">Add another edge</button>' + pullButtons('gather', seam.g) + `<button data-act="seam-flip">Reverse direction</button><button data-act="seam-del" class="danger">Remove seam</button>`;
     } else hint = 'Tap an edge, then the edge to sew it to. Tap a coloured edge to change its seam.';
   }
   $('hint2d').textContent = hint;
@@ -248,8 +268,9 @@ function renderChrome() {
 
 /** A copy of a piece keeps the seams that join the piece to itself: its darts, pleats and tube seams. */
 function copyOwnSeams(from, to) {
-  for (const s of app.doc.garment.seams.filter(q => q.a.p === from.id && q.b.p === from.id)) {
+  for (const s of app.doc.garment.seams.filter(q => seamSides(q).flat().every(e => e.p === from.id))) {
     const seam = addSeam({ p: to.id, e: s.a.e }, { p: to.id, e: s.b.e }, s.rev);
+    for (const k of ['ax', 'bx']) if (s[k]) seam[k] = s[k].map(e => ({ p: to.id, e: e.e }));
     if (s.g) seam.g = s.g;
   }
 }
@@ -340,7 +361,8 @@ function act(name, target) {
       if (a.c) delete a.c; else a.c = [(a.x + b.x) / 2 + (b.y - a.y) * 0.12, (a.y + b.y) / 2 - (b.x - a.x) * 0.12];
       return app.commit();
     }
-    case 'sew-cancel': app.pendingEdge = null; return render();
+    case 'sew-cancel': app.pendingEdge = app.joinSeam = null; return render();
+    case 'seam-add': app.joinSeam = seam.id; return render();
     case 'seam-keep': seam.ok = true; return app.commit();
     case 'seam-flip': { const cur = view3d.debug().asm.seams.find(s => s.id === seam.id); seam.rev = !(cur ? cur.rev : seam.rev); return app.commit(); }
     case 'seam-del': g.seams = g.seams.filter(s => s !== seam); app.sel.seam = null; return app.commit();
@@ -523,7 +545,9 @@ function validGarment(g) {
     const pl = p.placement;
     if (pl && !(typeof pl.snap === 'string' && [pl.du, pl.dv, pl.rot, pl.offset].every(v => v === undefined || num(v)))) p.placement = null;
   }
-  g.seams = g.seams.filter(s => s && id(s.id) && s.a && s.b && id(s.a.p) && id(s.b.p) && Number.isInteger(s.a.e) && Number.isInteger(s.b.e));
+  const end = e => e && id(e.p) && Number.isInteger(e.e);
+  g.seams = g.seams.filter(s => s && id(s.id) && end(s.a) && end(s.b));
+  for (const s of g.seams) for (const k of ['ax', 'bx']) { const more = Array.isArray(s[k]) ? s[k].filter(end).slice(0, 12).map(e => ({ p: e.p, e: e.e })) : []; if (more.length) s[k] = more; else delete s[k]; }
   for (const s of g.seams) { s.color = colour(s.color) || SEAM_COLORS[0]; s.rev = s.rev === true || s.rev === false ? s.rev : null; if (!(num(s.g) && s.g >= 0.3 && s.g < 1)) delete s.g; }
   g.name = String(g.name || 'Untitled garment').slice(0, 60);
   g.fabric = FABRICS[g.fabric] ? g.fabric : 'medium';
@@ -635,7 +659,7 @@ $('file-svg').addEventListener('change', async e => {
 
 $('fabric').innerHTML = Object.entries(FABRICS).map(([k, f]) => `<button data-fabric="${k}" title="${f.hint}">${f.label}</button>`).join('');
 $('fabric').addEventListener('click', e => { const k = e.target.dataset.fabric; if (!k) return; app.doc.garment.fabric = k; view3d.setFabric(k); app.commit(); });
-$('tools').addEventListener('click', e => { const t = e.target.dataset.tool; if (!t) return; app.tool = t; app.pendingEdge = null; app.sel.pt = app.sel.seg = app.sel.cord = null; if (t !== 'sew') app.sel.seam = null; render(); });
+$('tools').addEventListener('click', e => { const t = e.target.dataset.tool; if (!t) return; app.tool = t; app.pendingEdge = app.joinSeam = null; app.sel.pt = app.sel.seg = app.sel.cord = null; if (t !== 'sew') app.sel.seam = null; render(); });
 $('views').addEventListener('click', e => { if (e.target.dataset.view) view3d.setView(e.target.dataset.view); });
 $('undo').addEventListener('click', undo); $('redo').addEventListener('click', redo);
 $('simulate').addEventListener('click', () => {

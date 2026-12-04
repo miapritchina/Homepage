@@ -303,6 +303,9 @@ export function exampleDress(m) {
   return { id: uid('g'), name: 'Example dress', fabric: 'medium', pieces, seams };
 }
 
+/** The two sides of a seam, each a list of { p: piece id, e: edge id }. A side can chain several edges end to end. */
+export const seamSides = s => [[s.a, ...(s.ax || [])], [s.b, ...(s.bx || [])]];
+
 /** The seams that close a cut-out as a dart: a diamond (4 corners) or an eye shape (2 corners). */
 export function cutSeams(piece, r) {
   const es = edges(piece).filter(e => e.ring === r && !e.dart);

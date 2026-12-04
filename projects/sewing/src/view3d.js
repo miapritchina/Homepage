@@ -205,7 +205,7 @@ export function createView3D(app, { canvas, markers: markerBox }) {
       bodyMesh.geometry.dispose(); bodyMesh.geometry = body.geometry();
       rebuildMarkers(); frame(first); rebuilt = true;
     }
-    const gk = JSON.stringify([g.pieces.filter(p => p.placement).map(p => [p.id, p.pts, p.cuts, p.cords, p.placement, p.color]), g.seams.map(s => [s.id, s.a, s.b, s.rev, s.color, s.g])]);
+    const gk = JSON.stringify([g.pieces.filter(p => p.placement).map(p => [p.id, p.pts, p.cuts, p.cords, p.placement, p.color]), g.seams.map(s => [s.id, s.a, s.b, s.ax, s.bx, s.rev, s.color, s.g])]);
     if (rebuilt || gk !== garmentKey) {
       garmentKey = gk;
       running = false; cloth = null;

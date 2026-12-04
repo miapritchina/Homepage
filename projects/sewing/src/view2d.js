@@ -2,7 +2,7 @@
 // Pan with one finger on the mat, pinch to zoom. What a tap or drag on a piece
 // does depends on the tool: Move, Shape (edit points) or Sew (join edges).
 
-import { bounds, edges, pathData, rings } from './pattern.js';
+import { bounds, edges, pathData, rings, seamSides } from './pattern.js';
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -34,7 +34,7 @@ export function createView2D(app, svg) {
     </defs><rect x="${gx}" y="${gy}" width="${Math.ceil(r.width / k / 10 + 2) * 10}" height="${Math.ceil(r.height / k / 10 + 2) * 10}" fill="url(#g10)"/>`;
 
     const seamOf = new Map(); // "pieceId:edgeId" -> { seam, n }
-    g.seams.forEach((s, i) => { seamOf.set(`${s.a.p}:${s.a.e}`, { seam: s, n: i + 1 }); seamOf.set(`${s.b.p}:${s.b.e}`, { seam: s, n: i + 1 }); });
+    g.seams.forEach((s, i) => { for (const e of seamSides(s).flat()) seamOf.set(`${e.p}:${e.e}`, { seam: s, n: i + 1 }); });
     const order = g.pieces.slice().sort((a, b) => (a.id === app.sel.piece) - (b.id === app.sel.piece));
     for (const p of order) {
       const sel = p.id === app.sel.piece, es = edges(p), b = bounds(p);
