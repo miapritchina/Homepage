@@ -63,7 +63,7 @@ export function createView2D(app, svg) {
         if (pull) {
           const q = e.poly[Math.max(1, e.poly.length >> 2)];
           h += `<path class="gather" d="${d}" stroke-width="${px(9)}" stroke-dasharray="${px(2)} ${px(5)}"/>`;
-          if (k > 2.4) h += `<text class="label sub gather-t" x="${f(q[0])}" y="${f(q[1])}" font-size="${px(10)}">${Math.round(pull * 100)}%</text>`;
+          if (k > 2.4) h += `<text class="label sub gather-t" x="${f(q[0])}" y="${f(q[1])}" font-size="${px(10)}">drawstring, ${esc(app.fmt(e.length * pull))}</text>`;
         }
         if (e.pleat || (sel && app.tool === 'edit' && !e.dart && !app.mode)) {
           // which way is into the fabric, seen from the middle of this edge
@@ -87,7 +87,7 @@ export function createView2D(app, svg) {
       (p.cords || []).forEach((c, ci) => {
         const on = sel && app.sel.cord === ci;
         h += `<line class="cord${on ? ' on' : ''}" x1="${f(c.a[0])}" y1="${f(c.a[1])}" x2="${f(c.b[0])}" y2="${f(c.b[1])}" stroke-width="${px(on ? 3 : 2)}" stroke-dasharray="${px(7)} ${px(5)}"/>`;
-        if (k > 2.4) h += `<text class="label sub gather-t" x="${f(c.a[0] + (c.b[0] - c.a[0]) * 0.5)}" y="${f(c.a[1] + (c.b[1] - c.a[1]) * 0.5 - px(22))}" font-size="${px(10)}">drawstring ${c.pull < 1 ? Math.round(c.pull * 100) + '%' : 'loose'}</text>`;
+        if (k > 2.4) h += `<text class="label sub gather-t" x="${f(c.a[0] + (c.b[0] - c.a[0]) * 0.5)}" y="${f(c.a[1] + (c.b[1] - c.a[1]) * 0.5 - px(22))}" font-size="${px(10)}">drawstring, ${c.pull < 1 ? esc(app.fmt(Math.hypot(c.b[0] - c.a[0], c.b[1] - c.a[1]) * c.pull)) : 'loose'}</text>`;
         if (app.tool === 'edit' && sel && !app.mode) {
           h += `<line class="hit" x1="${f(c.a[0])}" y1="${f(c.a[1])}" x2="${f(c.b[0])}" y2="${f(c.b[1])}" stroke-width="${px(26)}" data-h="cord" data-piece="${p.id}" data-i="${ci}"/>`;
           [c.a, c.b].forEach((q, end) => {
