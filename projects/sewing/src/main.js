@@ -1196,15 +1196,15 @@ const split = $('split');
     document.body.classList.toggle('designing', designing);
     $('design').hidden = !designing; $('btn-design').setAttribute('aria-pressed', designing);
     split.dataset.full = phone.matches ? tab : '';
-    // on a phone the drape only runs while the body is on screen
-    if (phone.matches && (designing || tab !== '3d') && view3d.running) { view3d.pause(); render(); }
     for (const b of $('tabs').children) b.setAttribute('aria-pressed', designing ? b.dataset.tab === 'design' : b.dataset.tab === tab);
     if (designing) renderDesign();
     requestAnimationFrame(() => { view3d.resize(); view2d.render(); });
   };
-  $('tabs').addEventListener('click', e => { const t = e.target.closest('button')?.dataset.tab; if (!t) return; designing = t === 'design'; if (!designing) tab = t; show(); });
+  // on a phone the drape only runs while the body is on screen
+  const rest = () => { if (phone.matches && (designing || tab !== '3d') && view3d.running) { view3d.pause(); render(); } };
+  $('tabs').addEventListener('click', e => { const t = e.target.closest('button')?.dataset.tab; if (!t) return; designing = t === 'design'; if (!designing) tab = t; show(); rest(); });
   $('btn-design').addEventListener('click', () => { designing = !designing; show(); });
-  app.showDesign = on => { designing = on; show(); };
+  app.showDesign = on => { designing = on; show(); rest(); };
   phone.addEventListener('change', show); show();
 }
 // ---------- design sketchbook ----------
