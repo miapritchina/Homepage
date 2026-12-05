@@ -2,7 +2,7 @@
 
 import { FIELDS, MIA, POSES, STANDARD, statureOf, withStature } from './body.js';
 import { FABRICS, fabricKey } from './cloth.js';
-import { PIECE_COLORS, SEAM_COLORS, STARTERS, bounds, cutSeams, edgeAt, edgeById, edges, exampleDress, mirrored, onFabric, rings, seamSides, tidy, uid } from './pattern.js';
+import { PIECE_COLORS, SEAM_COLORS, STARTERS, bounds, cutSeams, dartSeams, edgeAt, edgeById, edges, exampleDress, mirrored, onFabric, rings, seamSides, tidy, uid } from './pattern.js';
 import { importSvg, scalePieces } from './svgimport.js';
 import { DESIGN_OPTIONS, designName, draftDesign, sketch, thumb, validDesign } from './design.js';
 import { patternPdf } from './printpdf.js';
@@ -1113,7 +1113,10 @@ menu.addEventListener('click', async e => {
     app.doc.garment = ex; app.sel.piece = app.sel.seam = null; app.commit(); view2d.fit(); render();
     return toast('Example dress loaded. Press Simulate to drape it.');
   }
-  addPieces([STARTERS[k].make(app.doc.mannequin.m)]);
+  const made = STARTERS[k].make(app.doc.mannequin.m);
+  addPieces([made]);
+  for (const d of dartSeams(made)) addSeam(d.a, d.b, d.rev);
+  app.commit(); render();
   if (!addPieces.told) { addPieces.told = true; toast('Blocks are drafted from the current body’s measurements.'); }
 });
 

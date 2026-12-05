@@ -1,6 +1,6 @@
 // The design sketchbook: pick a top and a skirt from prebuilt elements, see them as a flat sketch,
 // and draft the pattern pieces for the current body. Nothing here guesses: every option is a fixed recipe.
-import { PIECE_COLORS, SEAM_COLORS, cutSeams, tidy, uid } from './pattern.js';
+import { PIECE_COLORS, SEAM_COLORS, dartSeams, edges, tidy, uid } from './pattern.js';
 import { bodice, skirt as skirtBlock, sleeve as sleeveBlock } from './blocks.js';
 
 export const DESIGN_OPTIONS = [
@@ -221,8 +221,8 @@ export function draftDesign(d, m) {
       seam(F.low.piece, F.low.ids.sideR, B.low.piece, B.low.ids.sideL); seam(F.low.piece, F.low.ids.sideL, B.low.piece, B.low.ids.sideR);
     }
   }
-  // waist darts below the waist are diamonds cut out of the piece: sew them closed
-  for (const p of pieces) (p.cuts || []).forEach((_, i) => { for (const c of cutSeams(p, i + 1)) seams.push({ id: uid('s'), ...c, color: SEAM_COLORS[seams.length % SEAM_COLORS.length] }); });
+  // every dart is sewn closed: the legs of a dart on an edge, and the diamonds below the waist
+  for (const p of pieces) for (const c of dartSeams(p)) seams.push({ id: uid('s'), ...c, color: SEAM_COLORS[seams.length % SEAM_COLORS.length] });
   tidy(pieces);
   const name = designName(d);
   return { id: uid('g'), name: name[0].toUpperCase() + name.slice(1), fabric: 'cotton', pieces, seams };

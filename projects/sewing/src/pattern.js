@@ -422,3 +422,11 @@ export function cutSeams(piece, r) {
   // the two tips are the corners furthest apart
   return d(0, 2) >= d(1, 3) ? [pair(es[0], es[3]), pair(es[1], es[2])] : [pair(es[0], es[1]), pair(es[2], es[3])];
 }
+
+/** The seams that close every dart of a piece: the two legs of each dart on an edge, and each cut-out that is a dart. */
+export function dartSeams(piece) {
+  const out = [], pts = piece.pts, n = pts.length;
+  for (let i = 0; i < n; i++) if (pts[i].dart === 1 && pts[(i + 1) % n].dart === 2 && pts[(i + 2) % n].dart === 3) out.push({ a: { p: piece.id, e: pts[i].id }, b: { p: piece.id, e: pts[(i + 1) % n].id }, rev: true });
+  (piece.cuts || []).forEach((_, k) => out.push(...cutSeams(piece, k + 1)));
+  return out;
+}
