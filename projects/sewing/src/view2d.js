@@ -52,7 +52,8 @@ export function createView2D(app, svg) {
       if (roomy || sel) h += `<text class="label" x="${f(b.cx)}" y="${f(b.cy)}" font-size="${fs}">${esc(p.name)}</text>`;
       if (p.placement && roomy) h += `<text class="label sub" x="${f(b.cx)}" y="${f(b.cy + fs * 1.35)}" font-size="${px(10)}">on ${esc(app.snapLabel(p.placement.snap))}</text>`;
       for (const e of es) {
-        const d = pathData(p, e.from, e.to, e.ring), so = seamOf.get(`${p.id}:${e.id}`), pull = e.gather || (so && so.seam.g > 0 && so.seam.g < 1 ? so.seam.g : null);
+        // the darts along an edge have seams of their own: the edge is drawn in the stretches between them
+        const d = e.chains.length > 1 ? e.chains.map(c => 'M' + c.poly.map(q => f(q[0]) + ' ' + f(q[1])).join('L')).join('') : pathData(p, e.from, e.to, e.ring), so = seamOf.get(`${p.id}:${e.id}`), pull = e.gather || (so && so.seam.g > 0 && so.seam.g < 1 ? so.seam.g : null);
         const pend = app.pendingEdge && app.pendingEdge.p === p.id && app.pendingEdge.e === e.id;
         if (so) {
           const on = app.sel.seam === so.seam.id, mid = e.poly[e.poly.length >> 1];
