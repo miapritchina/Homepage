@@ -465,19 +465,20 @@ function snapIcon(id) {
   return `<svg class="fig" viewBox="0 0 24 28" aria-hidden="true"><circle cx="12" cy="3.4" r="2.3"/><path d="M11 5.8h2v2.4h-2zM7.5 8.5h9L15.3 16H8.7zM8.7 16.8h6.6l1.2 4.4h-9z"/><path class="line" d="M5.7 9.6 3.6 18M18.3 9.6 20.4 18M9.8 22 9.4 27M14.2 22 14.6 27"/>${on}</svg>`;
 }
 // The menu closes itself: on a tap anywhere outside it, on Escape, or on a second tap of the button that opened it.
-// (Safari on iOS does not reliably dismiss a popover on an outside tap, so this does not rely on it.)
+// It is a plain positioned box, not a popover: the popover API is missing in Safari before iOS 17, where the menu
+// then opened but could never be closed.
 const menuShut = { t: -1e9, by: null };
 let menuBy = null;
-function closeMenu() { if (menu.matches(':popover-open')) menu.hidePopover(); }
+function closeMenu() { menu.hidden = true; }
 addEventListener('pointerdown', e => {
-  if (!menu.matches(':popover-open') || menu.contains(e.target)) return;
+  if (menu.hidden || menu.contains(e.target)) return;
   menuShut.t = performance.now(); menuShut.by = menuBy; closeMenu();
 }, true);
 function openMenu(anchor, html, cls = '') {
   if (performance.now() - menuShut.t < 600 && menuShut.by === (anchor.id || anchor.dataset.act)) return; // the tap that closed it was on its own button
   menuBy = anchor.id || anchor.dataset.act;
   menu.className = `menu ${cls}`; menu.innerHTML = html;
-  closeMenu(); menu.showPopover();
+  menu.hidden = false;
   const r = anchor.getBoundingClientRect(), m = menu.getBoundingClientRect();
   menu.style.left = `${Math.max(8, Math.min(r.left, innerWidth - m.width - 8))}px`;
   menu.style.top = `${r.bottom + 6 + m.height > innerHeight - 8 ? Math.max(8, r.top - 6 - m.height) : r.bottom + 6}px`;
@@ -979,23 +980,22 @@ async function accountClick(b) {
 
 const menu = $('menu');
 $('hint2d').addEventListener('click', e => { if (e.currentTarget.dataset.text && e.target.closest('button')) toast(e.currentTarget.dataset.text); });
-menu.addEventListener('toggle', e => document.body.classList.toggle('menu-open', e.newState === 'open'));
 $('add-piece').addEventListener('click', e => openMenu(e.currentTarget, `<button data-starter="draw">Draw a piece</button><button data-starter="rect">Rectangle…</button><hr>${Object.entries(STARTERS).map(([k, s]) => `<button data-starter="${k}">${s.label}</button>`).join('')}<hr><button data-starter="svg">Import SVG file…</button><button data-starter="example">Load example dress</button>`));
 $('pose').addEventListener('click', e => openMenu(e.currentTarget, Object.entries(POSES).map(([k, p]) => `<button data-pose="${k}"${k === app.doc.pose ? ' aria-current="true"' : ''}>${p.label}</button>`).join('')));
 menu.addEventListener('click', async e => {
   const snap = e.target.closest('button')?.dataset.snap, piece = app.piece(app.sel.piece);
   if (snap !== undefined) {
-    menu.hidePopover();
+    closeMenu();
     if (!piece) return;
     piece.placement = snap ? { rot: 0, offset: 3, ...(piece.placement || {}), snap, du: 0, dv: 0 } : null;
     return app.commit();
   }
   const pick = e.target.closest('button')?.dataset || {};
-  if (pick.view) { menu.hidePopover(); return view3d.setView(pick.view); }
-  if (pick.fabric) { menu.hidePopover(); app.doc.garment.fabric = pick.fabric; view3d.setFabric(pick.fabric); return app.commit(); }
+  if (pick.view) { closeMenu(); return view3d.setView(pick.view); }
+  if (pick.fabric) { closeMenu(); app.doc.garment.fabric = pick.fabric; view3d.setFabric(pick.fabric); return app.commit(); }
   const pose = e.target.closest('button')?.dataset.pose;
   if (pose) {
-    menu.hidePopover();
+    closeMenu();
     if (pose === app.doc.pose) return;
     const was = view3d.draped;
     app.doc.pose = pose; autosave.save(app.doc); render();
@@ -1003,7 +1003,7 @@ menu.addEventListener('click', async e => {
     return;
   }
   const k = e.target.closest('button')?.dataset.starter; if (!k) return;
-  menu.hidePopover();
+  closeMenu();
   if (k === 'svg') return $('file-svg').click();
   if (k === 'draw') { app.tool = 'draw'; app.draft = []; app.mode = null; app.sel = { piece: null, pt: null, seg: null, ring: 0, cord: null, seam: null }; return render(); }
   if (k === 'rect') {

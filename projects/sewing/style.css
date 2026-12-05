@@ -186,9 +186,8 @@ details .field:last-child { border-bottom: 0; }
 .modal::backdrop { background: #1c1a1566; }
 .modal p { margin: 8px 0 12px; }
 .menu { position: fixed; margin: 0; inset: auto; padding: 6px; min-width: 150px; border: 1px solid var(--rule-strong); border-radius: 12px; background: var(--card); color: var(--ink); box-shadow: 0 10px 34px #0003; }
-.menu { max-height: calc(100dvh - 16px); overflow-y: auto; transform: translateZ(0); }
-/* iOS Safari can paint the pane toolbars over an open menu, so they step aside while it is open */
-.menu-open .pane-tools, .menu-open .hint { visibility: hidden; }
+.menu { max-height: calc(100dvh - 16px); overflow-y: auto; z-index: 60; }
+.menu[hidden] { display: none !important; }
 .menu.places { display: grid; grid-template-columns: 1fr 1fr; min-width: min(340px, 94vw); }
 .menu.places hr { grid-column: 1 / -1; width: 100%; }
 .menu.places button:last-child:nth-child(odd), .menu.places hr + button { grid-column: 1 / -1; }
