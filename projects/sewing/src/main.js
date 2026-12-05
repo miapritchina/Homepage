@@ -132,7 +132,10 @@ const app = {
       app.joinSeam = null;
       if (!info) return render();
       if (existing) { toast(existing === seam ? 'That edge is already part of this seam.' : 'That edge is already sewn. Remove its seam first.'); return render(); }
-      (info.la <= info.lb ? (seam.ax ||= []) : (seam.bx ||= [])).push({ p: pid, e: eid });
+      const twin = mirrorSeam(seam), side = info.la <= info.lb ? 'ax' : 'bx', me = mirrorEnd({ p: pid, e: eid });
+      (seam[side] ||= []).push({ p: pid, e: eid });
+      // the matching seam on the other side gets the matching edge
+      if (twin && me && !sewn(app.piece(me.p), me.e)) { const onA = seamSides(twin)[0].some(e => endKey(e) === endKey(mirrorEnd(seam.a))); (twin[(side === 'ax') === onA ? 'ax' : 'bx'] ||= []).push(me); delete twin.ok; }
       delete seam.ok; app.sel.seam = seam.id;
       return app.commit();
     }
@@ -145,7 +148,9 @@ const app = {
     if (a.p === pid && a.e === eid) return render();
     if (existing) { toast('That edge is already sewn. Remove its seam first.'); return render(); }
     const seam = addSeam(a, { p: pid, e: eid }, null); app.sel.seam = seam.id; app.sel.piece = null;
+    const twin = sewMirror(seam);
     app.commit();
+    if (twin) toast('The matching seam on the other side was sewn too.');
   },
   onSimState(msg) { if (msg) toast(msg); render(); },
   onSimError(err) { reportError(err, 'simulation'); toast('The drape stopped because of an error. Reset and try again.'); render(); },
@@ -194,6 +199,40 @@ function addSeam(a, b, rev) {
   const seam = { id: uid('s'), a, b, rev, color: SEAM_COLORS.find(c => !used.has(c)) || SEAM_COLORS[g.seams.length % SEAM_COLORS.length] };
   g.seams.push(seam);
   return seam;
+}
+/** The edge that mirrors an edge: the same edge on a mirrored piece's twin, or the edge across the fold line of a piece on the fold. */
+function mirrorEnd(end) {
+  const p = app.piece(end.p); if (!p) return null;
+  if (p.twin) { const t = app.piece(p.twin.id); return t && edgeById(t, end.e) ? { p: t.id, e: end.e } : null; }
+  const f = p.fold, ed = f && edgeById(p, end.e); if (!ed) return null;
+  const [px, py] = f.u ? f.p : [f.ax, 0], [ux, uy] = f.u || [0, 1];
+  const mir = ([x, y]) => { const d = (x - px) * uy - (y - py) * ux; return [x - 2 * d * uy, y + 2 * d * ux]; };
+  const near = (q, r) => Math.hypot(q[0] - r[0], q[1] - r[1]) < 0.3, a = mir(ed.poly[0]), b = mir(ed.poly[ed.poly.length - 1]);
+  const hit = edges(p).find(e => e.ring === ed.ring && !e.dart === !ed.dart && near(e.poly[0], b) && near(e.poly[e.poly.length - 1], a));
+  return hit ? { p: p.id, e: hit.id } : null;
+}
+const endKey = e => `${e.p}:${e.e}`;
+/** A seam's mirror image as { a, b, ax?, bx?, rev }, or null when it has none or is its own. */
+function mirrorOf(seam) {
+  const [A, B] = seamSides(seam).map(sd => sd.map(mirrorEnd));
+  if ([...A, ...B].some(e => !e)) return null;
+  const mine = new Set(seamSides(seam).flat().map(endKey));
+  if ([...A, ...B].every(e => mine.has(endKey(e)))) return null;
+  // an edge found across a fold runs the other way round the piece, so the direction of the seam turns with it
+  const turned = !!app.piece(seam.a.p)?.fold !== !!app.piece(seam.b.p)?.fold;
+  return { a: A[0], b: B[0], ...(A.length > 1 ? { ax: A.slice(1) } : {}), ...(B.length > 1 ? { bx: B.slice(1) } : {}), rev: seam.rev == null ? null : turned ? !seam.rev : seam.rev };
+}
+/** The seam already sewn that is the mirror image of this one. */
+function mirrorSeam(seam) {
+  const m = mirrorOf(seam); if (!m) return null;
+  const want = new Set(seamSides(m).flat().map(endKey));
+  return app.doc.garment.seams.find(s => s !== seam && seamSides(s).flat().length === want.size && seamSides(s).flat().every(e => want.has(endKey(e)))) || null;
+}
+/** Sew the mirror image of a seam too, where its edges are free. Returns the new seam. */
+function sewMirror(seam) {
+  const m = mirrorOf(seam); if (!m || seamSides(m).flat().some(e => sewn(app.piece(e.p), e.e))) return null;
+  const made = addSeam(m.a, m.b, m.rev); if (m.ax) made.ax = m.ax; if (m.bx) made.bx = m.bx; if (seam.g) made.g = seam.g; if (seam.via) made.via = seam.via;
+  return made;
 }
 /** Walking a seam from one edge: what it is sewn to, both lengths, and whether they are true. */
 function walkEdge(piece, edgeId) {
@@ -776,7 +815,7 @@ function act(name, target) {
     case 'cord-del': piece.cords.splice(app.sel.cord, 1); if (!piece.cords.length) delete piece.cords; app.sel.cord = null; return app.commit();
     case 'gather': {
       const v = +target.dataset.v;
-      if (seam) { if (v < 1) seam.g = v; else delete seam.g; }
+      if (seam) { const tw = mirrorSeam(seam); for (const q of tw ? [seam, tw] : [seam]) { if (v < 1) q.g = v; else delete q.g; } }
       return app.commit();
     }
     case 'seg-add': {
@@ -815,9 +854,9 @@ function act(name, target) {
     case 'sew-cancel': app.pendingEdge = app.joinSeam = null; return render();
     case 'seam-add': app.joinSeam = seam.id; return render();
     case 'seam-keep': seam.ok = true; return app.commit();
-    case 'seam-neck': if (seam.via) delete seam.via; else seam.via = 'neck'; app.commit(); return toast(seam.via ? 'In the drape this seam is taken round the neck and tied at the back, like halter straps.' : 'The seam is sewn straight across again.');
+    case 'seam-neck': { const tw = mirrorSeam(seam); if (seam.via) delete seam.via; else seam.via = 'neck'; if (tw) { if (seam.via) tw.via = seam.via; else delete tw.via; } } app.commit(); return toast(seam.via ? 'In the drape this seam is taken round the neck and tied at the back, like halter straps.' : 'The seam is sewn straight across again.');
     case 'seam-flip': { const cur = view3d.debug().asm.seams.find(s => s.id === seam.id); seam.rev = !(cur ? cur.rev : seam.rev); return app.commit(); }
-    case 'seam-del': g.seams = g.seams.filter(s => s !== seam); app.sel.seam = null; return app.commit();
+    case 'seam-del': { const tw = mirrorSeam(seam); g.seams = g.seams.filter(s => s !== seam && s !== tw); app.sel.seam = null; app.commit(); if (tw) toast('The matching seam on the other side was removed too.'); return; }
     case 'rot-l': pl.rot = (pl.rot || 0) + 5; return app.commit();
     case 'rot-r': pl.rot = (pl.rot || 0) - 5; return app.commit();
     case 'closer': pl.offset = Math.max(0.5, (pl.offset ?? 3) - 1); return app.commit();

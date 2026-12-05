@@ -164,6 +164,9 @@ red is where the pattern needs more room.
 
 - **Put on body**: select a piece and pick the place from the menu (in the piece's action
   bar, or under the body).
+- **Seams mirror themselves**: when the edges you sew belong to pieces on the fold or to mirrored pieces, the matching
+  seam on the other side is sewn too (left sleeve to left armhole also sews right to right). Removing a seam,
+  adding an edge to it, gathering it or tying it behind the neck does the same to its mirror image.
 - **Several pieces on one side of a seam**: Sew tool, tap the seam, **Add another edge**,
   then tap the edge. It joins the shorter side, end to end with the edges already there.
 - **Halter straps**: Sew tool, tap the seam that joins the two strap ends, **Tie behind neck**. In the drape the
