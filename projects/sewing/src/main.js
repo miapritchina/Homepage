@@ -427,12 +427,13 @@ function renderChrome() {
         hint = p.smooth ? 'A round point lies inside an edge.' : 'A square point is a corner: edges start and end at corners. Blending it makes the line flow through.';
         const ca = p.smooth ? null : cornerAt(piece, app.sel.pt);
         if (ca) hint = `Corner of ${Math.round(ca.deg)}°${p.an ? ', locked' : ''}${p.pin ? ', pinned' : ''}.`; else if (p.pin) hint = 'Pinned point.';
-        acts = `${ca ? `<b>${Math.round(ca.deg)}°</b>` : ''}<button data-act="pt-move"${p.pin ? ' disabled' : ''}>Move by…</button><button data-act="pt-pin" aria-pressed="${!!p.pin}">${p.pin ? 'Unpin' : 'Pin point'}</button>${ca ? `<button data-act="pt-ang" aria-pressed="${!!p.an}">${p.an ? 'Unlock angle' : 'Lock angle'}</button><button data-act="pt-sq">Square corner</button>` : ''}<button data-act="pt-kind">${p.smooth ? 'Make corner' : 'Blend'}</button><button data-act="pt-del" class="danger"${ring.length <= 3 ? ' disabled' : ''}>Delete point</button>`;
+        acts = `${ca ? `<b>${Math.round(ca.deg)}°</b>` : ''}<button data-act="pt-move"${p.pin ? ' disabled' : ''}>Move by…</button><button data-act="pt-pin" aria-pressed="${!!p.pin}">${p.pin ? 'Unpin' : 'Pin point'}</button>${ca ? `<button data-act="pt-ang" aria-pressed="${!!p.an}">${p.an ? 'Unlock angle' : 'Lock angle'}</button><button data-act="pt-sq">Square corner</button>` : ''}${p.smooth ? '<button data-act="edge-curve">Curve through points</button>' : ''}<button data-act="pt-kind">${p.smooth ? 'Make corner' : 'Blend'}</button><button data-act="pt-del" class="danger"${ring.length <= 3 ? ' disabled' : ''}>Delete point</button>`;
       }
     } else if (app.sel.seg !== null && ring[app.sel.seg]) {
       const a = ring[app.sel.seg], leg = a.dart === 1 || a.dart === 2, ed = edgeAt(piece, r, app.sel.seg)?.edge;
       const straightSeg = !a.c && !r && !leg, straightEdge = ed && !ed.dart && ed.chains.length === 1 && ed.poly.length === 2;
-      const shape = `<button data-act="seg-add">Add point</button><button data-act="seg-curve">${a.c ? 'Make straight' : 'Make curved'}</button>`;
+      const b2 = ring[(app.sel.seg + 1) % ring.length], many = !leg && (a.smooth || b2.smooth) && !a.dart && !b2.dart;
+      const shape = `<button data-act="seg-add">Add point</button><button data-act="seg-curve">${a.c ? 'Make straight' : 'Make curved'}</button>${many ? '<button data-act="edge-curve">Curve through points</button>' : ''}`;
       if (r) { hint = 'Edge of a cut-out.'; acts = shape + cutActs(); }
       else if (leg || !ed) { hint = 'Dart arm. Drag it to slide the dart along its edge.'; acts = shape + '<button data-act="dart-del" class="danger">Delete dart</button>'; }
       else {
@@ -790,6 +791,20 @@ function act(name, target) {
       if (a.dart === 1 || a.dart === 2) return toast('A dart leg cannot take extra points. Curve it instead.');
       ring.splice(i + 1, 0, np); app.sel.seg = null; app.sel.pt = i + 1; return app.commit();
     }
+    case 'edge-curve': {
+      // one flowing curve through every point of the edge, from corner to corner
+      const n = ring.length, hard = q => !q.smooth || q.dart; let s0 = app.sel.pt ?? app.sel.seg, e0 = app.sel.pt ?? (app.sel.seg + 1) % n, guard = 0;
+      while (!hard(ring[s0]) && guard++ < n) s0 = (s0 - 1 + n) % n;
+      while (!hard(ring[e0]) && guard++ < 2 * n) e0 = (e0 + 1) % n;
+      const run = [s0]; while (run[run.length - 1] !== e0 && run.length <= n) run.push((run[run.length - 1] + 1) % n);
+      if (run.length < 3) return toast('Add a point to the edge first, then curve through it.');
+      const P = run.map(i => ring[i]);
+      for (let k = 0; k + 1 < P.length; k++) {
+        const p0 = P[Math.max(0, k - 1)], p1 = P[k], p2 = P[k + 1], p3 = P[Math.min(P.length - 1, k + 2)];
+        p1.c = [p1.x + (p2.x - p0.x) / 6, p1.y + (p2.y - p0.y) / 6, p2.x - (p3.x - p1.x) / 6, p2.y - (p3.y - p1.y) / 6].map(v => Math.round(v * 100) / 100);
+      }
+      return app.commit();
+    }
     case 'seg-curve': {
       const i = app.sel.seg, a = ring[i], b = ring[(i + 1) % ring.length];
       if (a.c) delete a.c; else a.c = [(a.x + b.x) / 2 + (b.y - a.y) * 0.12, (a.y + b.y) / 2 - (b.x - a.x) * 0.12];
@@ -1064,6 +1079,7 @@ menu.addEventListener('click', async e => {
   const pick = e.target.closest('button')?.dataset || {};
   if (pick.file) { closeMenu(); return pick.file === 'import' ? $('file-project').click() : pick.file === 'export' ? exportProject() : printPattern(); }
   if (pick.view) { closeMenu(); return view3d.setView(pick.view); }
+  if (pick.tight) { closeMenu(); view3d.setTight(!view3d.tight); return toast(view3d.tight ? (view3d.draped ? 'Red shows where the cloth is pulled longer than it was cut: too tight there.' : 'Press Simulate: red will show where the cloth is too tight.') : 'Tightness hidden.'); }
   if (pick.fabric) { closeMenu(); app.doc.garment.fabric = pick.fabric; view3d.setFabric(pick.fabric); return app.commit(); }
   const pose = e.target.closest('button')?.dataset.pose;
   if (pose) {
@@ -1129,7 +1145,7 @@ $('file-svg').addEventListener('change', async e => {
 
 $('fabric').addEventListener('click', e => openMenu(e.currentTarget, Object.entries(FABRICS).map(([k, f]) => `<button data-fabric="${k}"${k === fabricKey(app.doc.garment.fabric) ? ' aria-current="true"' : ''}>${f.label}<small>${f.hint}</small></button>`).join('')));
 $('tools').addEventListener('click', e => { const t = e.target.dataset.tool; if (!t) return; app.tool = t; app.pendingEdge = app.joinSeam = null; app.mode = null; app.cutPts = []; app.draft = null; app.sel.pt = app.sel.seg = app.sel.cord = null; if (t !== 'sew') app.sel.seam = null; render(); });
-$('views').addEventListener('click', e => openMenu(e.currentTarget, '<button data-view="front">Front</button><button data-view="side">Side</button><button data-view="back">Back</button>'));
+$('views').addEventListener('click', e => openMenu(e.currentTarget, `<button data-view="front">Front</button><button data-view="side">Side</button><button data-view="back">Back</button><hr><button data-tight="1" aria-pressed="${view3d.tight}">${view3d.tight ? 'Hide tightness' : 'Show where it is tight'}</button>`));
 $('undo').addEventListener('click', undo); $('redo').addEventListener('click', redo);
 // Two fingers tapped together undo, three redo.
 {

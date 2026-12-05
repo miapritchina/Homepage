@@ -82,6 +82,8 @@ and blending, flow through, cut and spread, pivot.
 | Blending, flow through | Tap a corner point, **Blend**. |
 | Half block, cut on the fold | Tap the centre front or back edge, **Unfold (on the fold)**; or tap a whole piece, **On the fold**. The fold line can be at any angle; it is drawn dash-dot, and reshaping either half reshapes the other. **Unlink fold** frees them. |
 
+- **Curve through points**: tap a round point (or a line next to one), **Curve through points**: the whole edge,
+  from corner to corner, becomes one flowing curve through its points. **Make curved** bends a single line.
 - **Move an edge**: drag an edge and all of it moves (lengthen a hem, widen a side).
   Small sideways wobbles are ignored, so it moves straight. Edge lengths are shown.
 - **Exact sizes**: tap a straight line, **Length…**; tap a point, **Move by…**; darts,
@@ -125,6 +127,10 @@ but crisp) and **Denim** (thick and stiff; it stands away from the body). They d
 how much they may stretch (wovens about 1-2%, jersey far more), how the air slows them, how they slide on the
 body, how thick they are, and how they look. There is no grain: cloth behaves the same along and across, so
 bias cuts do not hang differently yet. Garments saved as Light, Medium or Heavy open as Chiffon, Cotton or Denim.
+
+**View → Show where it is tight** shades the draped cloth from its own colour to red wherever it is pulled longer
+than it was cut. The cloth cannot refuse to go round the body, so a piece that is too small stretches instead:
+red is where the pattern needs more room.
 
 ## Sewing, placing and poses
 

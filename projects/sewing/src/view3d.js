@@ -144,7 +144,7 @@ export function createView3D(app, { canvas }) {
       const mat = new THREE.MeshStandardMaterial({ color: part.color, side: THREE.DoubleSide }); look(mat);
       const mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false;
       clothGroup.add(mesh);
-      return { id: part.id, mesh, start: part.start, n: part.n };
+      return { id: part.id, mesh, start: part.start, n: part.n, color: part.color };
     });
     const pairs = asm.seams.reduce((n, s) => n + s.pairs.length / 2, 0);
     threads.geometry.dispose();
@@ -156,7 +156,30 @@ export function createView3D(app, { canvas }) {
     threads.geometry.setAttribute('color', new THREE.BufferAttribute(col, 3));
   }
 
+  // Where the cloth is pulled longer than it was cut, it is too tight there: shade it from its own colour to red.
+  let tight = false, tightAge = 0;
+  function paintTight() {
+    if (!asm) return;
+    const src = cloth ? cloth.pos : asm.pos, st = asm.stretch, strain = new Float32Array(asm.count);
+    if (tight && cloth) for (let k = 0; k < st.length; k += 3) {
+      const i = st[k], j = st[k + 1], a = i * 3, b = j * 3, e = Math.hypot(src[a] - src[b], src[a + 1] - src[b + 1], src[a + 2] - src[b + 2]) / st[k + 2] - 1;
+      if (e > strain[i]) strain[i] = e; if (e > strain[j]) strain[j] = e;
+    }
+    const f = FABRICS[fabricKey(app.doc.garment.fabric)], lo = (f.limit ?? 0.12) + 0.015, hi = lo + 0.1, base = new THREE.Color(), hot = new THREE.Color(0xd0281c);
+    for (const p of parts) {
+      const m = p.mesh.material, g = p.mesh.geometry;
+      if (!tight) { if (m.vertexColors) { m.vertexColors = false; m.color.set(p.color); m.needsUpdate = true; } continue; }
+      if (!m.vertexColors) { m.vertexColors = true; m.color.set(0xffffff); m.needsUpdate = true; }
+      let col = g.attributes.color; if (!col) { col = new THREE.BufferAttribute(new Float32Array(p.n * 3), 3); g.setAttribute('color', col); }
+      base.set(p.color).lerp(new THREE.Color(0xe9e4d8), 0.55);
+      for (let i = 0; i < p.n; i++) { const t = Math.max(0, Math.min(1, (strain[p.start + i] - lo) / (hi - lo))); col.array[i * 3] = base.r + (hot.r - base.r) * t; col.array[i * 3 + 1] = base.g + (hot.g - base.g) * t; col.array[i * 3 + 2] = base.b + (hot.b - base.b) * t; }
+      col.needsUpdate = true;
+    }
+    dirty = true;
+  }
+
   function pushPositions() {
+    if (tight && ++tightAge % 8 === 0) paintTight();
     const src = cloth ? cloth.pos : asm.pos;
     for (const p of parts) {
       const a = p.mesh.geometry.attributes.position;
@@ -189,7 +212,7 @@ export function createView3D(app, { canvas }) {
       garmentKey = gk;
       running = false; cloth = null;
       asm = assemble(g, body, app.meshSize, meshCache);
-      buildParts(); pushPositions();
+      buildParts(); pushPositions(); if (tight) paintTight();
     }
     if (lookKey !== g.fabric) { lookKey = g.fabric; for (const p of parts) look(p.mesh.material); }
     for (const p of parts) { p.mesh.material.emissive.set(p.id === app.sel.piece ? 0x2c0f0a : 0x000000); }
@@ -231,7 +254,9 @@ export function createView3D(app, { canvas }) {
     play() { if (!asm || !asm.count) return false; if (!cloth) cloth = new Cloth(asm, body, app.doc.garment.fabric); running = true; sync(); return true; },
     pause() { running = false; cloth?.release(); sync(); },
     reset() { running = false; cloth = null; if (asm) pushPositions(); sync(); },
-    setFabric(k) { if (cloth) cloth.fabric = FABRICS[fabricKey(k)]; for (const p of parts) look(p.mesh.material); dirty = true; },
+    setFabric(k) { if (cloth) cloth.fabric = FABRICS[fabricKey(k)]; for (const p of parts) look(p.mesh.material); if (tight) paintTight(); dirty = true; },
+    get tight() { return tight; },
+    setTight(on) { tight = !!on; paintTight(); },
     seamGap: () => cloth ? cloth.seamGap() : null,
     debug: () => ({ camera, scene, body, asm, cloth }),
   };
