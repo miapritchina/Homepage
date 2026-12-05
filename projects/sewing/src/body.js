@@ -123,8 +123,13 @@ function tape(radii) {
 
 // ---------- the body ----------
 
-export function buildBody(mIn, poseKey = 'stand') {
-  const m = { ...mIn }, pose = POSES[poseKey] || POSES.stand, ARM_ANGLE = pose.arm * Math.PI / 180;
+/**
+ * `armDeg` overrides the pose's arm angle: the garment is put on with the arms down,
+ * and `setArm` then moves them, a little at a time, to where the pose wants them.
+ */
+export function buildBody(mIn, poseKey = 'stand', armDeg) {
+  const m = { ...mIn }, pose = POSES[poseKey] || POSES.stand;
+  let armNow = armDeg ?? pose.arm;
   m.upperArm = m.upperArm || 0.3 * m.bust;
   m.thigh = m.thigh || 0.59 * m.hip;
   m.shoulderSlope = Math.max(0.5, Math.min(m.shoulderSlope, 0.6 * m.shoulderToBust));
@@ -249,12 +254,15 @@ export function buildBody(mIn, poseKey = 'stand') {
     });
     limbs.push({ name: 'foot', ref: [0, 1, 0], cap: [true, true], keys: [[s * fx, 3.3, -3, 3.2], [s * fx, 3.0, 5, 3.0], [s * (fx + 0.6), 2.3, 14, 2.2]] });
     // Arm
-    const sx = m.shoulderWidth / 2 - upperR * 0.85, sy = yAcr - upperR * 0.75;
-    const dir = [s * Math.sin(ARM_ANGLE), -Math.cos(ARM_ANGLE), 0];
+    limbs.push({ name: s > 0 ? 'armL' : 'armR', cap: [true, true], ...armAt(s, armNow) });
+  }
+  function armAt(s, deg) {
+    const ang = deg * Math.PI / 180, sx = m.shoulderWidth / 2 - upperR * 0.85, sy = yAcr - upperR * 0.75;
+    const dir = [s * Math.sin(ang), -Math.cos(ang), 0];
     const at = (d, fz = 0) => [s * sx + dir[0] * d, sy + dir[1] * d, fz];
     const A = m.armLength, H = m.handLength;
-    limbs.push({
-      name: s > 0 ? 'armL' : 'armR', cap: [true, true], keys: [
+    return {
+      keys: [
         [...at(0), upperR * 1.08],
         [...at(A * 0.22, 0), upperR],
         [...at(A * 0.5, 0.3), upperR * 0.82],
@@ -264,8 +272,8 @@ export function buildBody(mIn, poseKey = 'stand') {
         [...at(A + H * 0.35, 4.2), wristR * 1.25],
         [...at(A + H * 0.85, 5.2), wristR * 0.9],
       ],
-      axis: { top: at(0), bottom: at(A, 3.2), out: [s * Math.cos(ARM_ANGLE), Math.sin(ARM_ANGLE), 0], r: upperR * 1.08 },
-    });
+      axis: { top: at(0), bottom: at(A, 3.2), out: [s * Math.cos(ang), Math.sin(ang), 0], r: upperR * 1.08 },
+    };
   }
   if (pose.sit) for (const limb of limbs) if (limb.name === 'legL' || limb.name === 'legR' || limb.name === 'foot') {
     for (const k of limb.keys) { const q = bend([k[0], k[1], k[2]]); k[1] = q[1]; k[2] = q[2]; }
@@ -286,10 +294,22 @@ export function buildBody(mIn, poseKey = 'stand') {
   for (const limb of limbs) {
     const smp = sampleLimb(limb.keys, limb.name === 'foot' || limb.name === 'neck' ? 3 : limb.name === 'head' ? 7 : 9);
     limb.samples = sampleLimb(limb.keys, 26);
+    limb.cap0 = caps.length;
     for (let i = 0; i < smp.length - 1; i++) caps.push(makeCapsule(smp[i], smp[i + 1]));
   }
   const capData = new Float32Array(caps.length * 14);
   caps.forEach((c, i) => capData.set(c, i * 14));
+  /** Move the arms to an angle; cloth already on the body is carried along by the next `resolve`. */
+  let moving = false;
+  function setArm(deg) {
+    moving = Math.abs(deg - armNow) > 1e-6; armNow = deg;
+    for (const limb of limbs) if (limb.name === 'armL' || limb.name === 'armR') {
+      Object.assign(limb, armAt(limb.name === 'armL' ? 1 : -1, deg));
+      const smp = sampleLimb(limb.keys, 9);
+      limb.samples = null; // drawn only now and then: sampled again when the body is next shown
+      for (let i = 0; i < smp.length - 1; i++) capData.set(makeCapsule(smp[i], smp[i + 1]), (limb.cap0 + i) * 14);
+    }
+  }
 
   /**
    * Push cloth particles out of the body and off the floor.
@@ -301,7 +321,7 @@ export function buildBody(mIn, poseKey = 'stand') {
       if (inv[i] === 0) continue;
       const o = i * 3;
       let x = pos[o], y = pos[o + 1], z = pos[o + 2];
-      let nx = 0, ny = 0, nz = 0, depth = 0;
+      let nx = 0, ny = 0, nz = 0, depth = 0, hit = -1;
       if (y < floorY + margin) { depth = floorY + margin - y; y = floorY + margin; ny = 1; }
       if (seat && y < seatY + margin && y > seatY - 3 && (x - seat.cx) ** 2 + (z - seat.cz) ** 2 < seat.r * seat.r) { depth = seatY + margin - y; y = seatY + margin; nx = 0; ny = 1; nz = 0; }
       // Torso
@@ -340,7 +360,7 @@ export function buildBody(mIn, poseKey = 'stand') {
         if (d2 < rr * rr && d2 > 1e-8) {
           const d = Math.sqrt(d2), k = rr / d;
           x = ax + ex * t + dx * k; y = ay + ey * t + dy * k; z = az + ez * t + dz * k;
-          nx = dx / d; ny = dy / d; nz = dz / d; depth = rr - d;
+          nx = dx / d; ny = dy / d; nz = dz / d; depth = rr - d; hit = c;
         }
       }
       if (depth > 0) {
@@ -350,7 +370,37 @@ export function buildBody(mIn, poseKey = 'stand') {
         tx -= dn * nx; ty -= dn * ny; tz -= dn * nz;
         const tl = Math.sqrt(tx * tx + ty * ty + tz * tz);
         if (tl > 1e-7) { const k = Math.min(1, mu * depth / tl + mu * 0.35); x -= tx * k; y -= ty * k; z -= tz * k; }
+        // An arm that is moving has moved on from where the cloth last touched it: friction may not hold the cloth back inside it.
+        if (hit >= 0 && moving) {
+          const q = hit * 14, ax = capData[q], ay = capData[q + 1], az = capData[q + 2], ex = capData[q + 3] - ax, ey = capData[q + 4] - ay, ez = capData[q + 5] - az;
+          let t = ((x - ax) * ex + (y - ay) * ey + (z - az) * ez) / (ex * ex + ey * ey + ez * ez);
+          t = t < 0 ? 0 : t > 1 ? 1 : t;
+          const dx = x - (ax + ex * t), dy = y - (ay + ey * t), dz = z - (az + ez * t), rr = capData[q + 6] + (capData[q + 7] - capData[q + 6]) * t + margin, d2 = dx * dx + dy * dy + dz * dz;
+          if (d2 < rr * rr && d2 > 1e-8) { const k = rr / Math.sqrt(d2); x = ax + ex * t + dx * k; y = ay + ey * t + dy * k; z = az + ez * t + dz * k; }
+        }
         pos[o] = x; pos[o + 1] = y; pos[o + 2] = z;
+      }
+    }
+  }
+
+  /**
+   * While the arms move, cloth is also kept off them between its particles: an arm is thin enough to slip
+   * between two particles of a cloth that has stretched. `links` holds i, j, rest length for each link of the cloth.
+   */
+  function resolveLinks(pos, inv, links, margin) {
+    if (!moving) return;
+    for (const limb of limbs) if (limb.name === 'armL' || limb.name === 'armR') for (let c = limb.cap0 + 3; c < limb.cap0 + 8; c++) { // the forearm and hand: the upper arm is too thick to slip through
+      const q = c * 14, ax = capData[q], ay = capData[q + 1], az = capData[q + 2], ex = capData[q + 3] - ax, ey = capData[q + 4] - ay, ez = capData[q + 5] - az, e2 = ex * ex + ey * ey + ez * ez;
+      const x0 = capData[q + 8] - margin, y0 = capData[q + 9] - margin, z0 = capData[q + 10] - margin, x1 = capData[q + 11] + margin, y1 = capData[q + 12] + margin, z1 = capData[q + 13] + margin;
+      for (let k = 0; k < links.length; k += 3) {
+        const i = links[k] * 3, j = links[k + 1] * 3, x = (pos[i] + pos[j]) / 2, y = (pos[i + 1] + pos[j + 1]) / 2, z = (pos[i + 2] + pos[j + 2]) / 2;
+        if (x < x0 || x > x1 || y < y0 || y > y1 || z < z0 || z > z1) continue;
+        let t = ((x - ax) * ex + (y - ay) * ey + (z - az) * ez) / e2; t = t < 0 ? 0 : t > 1 ? 1 : t;
+        const dx = x - (ax + ex * t), dy = y - (ay + ey * t), dz = z - (az + ez * t), rr = capData[q + 6] + (capData[q + 7] - capData[q + 6]) * t + margin, d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 >= rr * rr || d2 < 1e-8) continue;
+        const f = rr / Math.sqrt(d2) - 1, px = dx * f, py = dy * f, pz = dz * f;
+        if (inv[links[k]] !== 0) { pos[i] += px; pos[i + 1] += py; pos[i + 2] += pz; }
+        if (inv[links[k + 1]] !== 0) { pos[j] += px; pos[j + 1] += py; pos[j + 2] += pz; }
       }
     }
   }
@@ -449,7 +499,7 @@ export function buildBody(mIn, poseKey = 'stand') {
     });
   }
 
-  return { m, L, pose: POSES[poseKey] ? poseKey : 'stand', floorY, seat, torso, limbs, snaps, resolve, wrapper, tapeAt, frontShare, geometry: () => buildGeometry(torso, limbs) };
+  return { m, L, pose: POSES[poseKey] ? poseKey : 'stand', floorY, seat, torso, limbs, snaps, resolve, resolveLinks, wrapper, setArm, get arm() { return armNow; }, tapeAt, frontShare, geometry: () => { for (const limb of limbs) limb.samples ||= sampleLimb(limb.keys, 26); return buildGeometry(torso, limbs); } };
 }
 
 // ---------- vectors ----------

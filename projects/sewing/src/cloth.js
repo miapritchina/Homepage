@@ -13,7 +13,7 @@ import { bounds, edges, meshPiece, seamSides } from './pattern.js';
 export const FABRICS = {
   chiffon: { label: 'Chiffon', hint: 'sheer and floaty', bend: 6e-4, stretch: 0, limit: 0.02, drag: 3.2, friction: 0.3, thick: 0.3, rough: 0.8, opacity: 0.72 },
   satin: { label: 'Satin', hint: 'fluid and slippery', bend: 1.5e-4, stretch: 0, limit: 0.02, drag: 1.3, friction: 0.12, thick: 0.4, rough: 0.32 },
-  jersey: { label: 'Jersey', hint: 'a knit: soft, stretches', bend: 4e-4, stretch: 5e-6, drag: 1.6, friction: 0.55, thick: 0.45, rough: 0.95 },
+  jersey: { label: 'Jersey', hint: 'a knit: soft, stretches', bend: 4e-4, stretch: 5e-6, limit: 0.12, drag: 1.6, friction: 0.55, thick: 0.45, rough: 0.95 },
   cotton: { label: 'Cotton', hint: 'lawn, poplin, linen', bend: 2e-5, stretch: 0, limit: 0.015, drag: 1.5, friction: 0.5, thick: 0.45, rough: 0.9 },
   taffeta: { label: 'Taffeta', hint: 'light but crisp', bend: 2e-6, bendIters: 2, stretch: 0, limit: 0.01, drag: 1.8, friction: 0.35, thick: 0.4, rough: 0.5 },
   denim: { label: 'Denim', hint: 'heavy and stiff', bend: 0, bendIters: 3, stretch: 0, limit: 0.01, drag: 0.8, friction: 0.65, thick: 0.6, rough: 1 },
@@ -133,7 +133,9 @@ export function assemble(garment, body, h = 2.2, cache = null) {
   const strip = e => {
     const part = partOf.get(e.p), r = part.mesh.rim[e.e]; if (!r) return null;
     const xy = part.mesh.xy; let L = 0;
-    const sAt = part.fin.get(e.e) || r.map((v, k) => (k ? L += Math.hypot(xy[v * 2] - xy[r[k - 1] * 2], xy[v * 2 + 1] - xy[r[k - 1] * 2 + 1]) : 0));
+    const gap = part.mesh.gaps[e.e];
+    // the mouth of a dart is sewn shut, so it is no part of the edge's length
+    const sAt = part.fin.get(e.e) || r.map((v, k) => (k && !(gap && gap.has(k)) ? L += Math.hypot(xy[v * 2] - xy[r[k - 1] * 2], xy[v * 2 + 1] - xy[r[k - 1] * 2 + 1]) : L));
     return { part, loc: r.slice(), ids: r.map(i => part.start + i), s: sAt.slice(), pleated: part.fin.has(e.e) };
   };
   // Join a row of edges into one line of vertices, each with its place (0 to 1) along the line, measured on the flat pattern.
@@ -234,6 +236,7 @@ export class Cloth {
       // Seams pull gently at first, then firmly.
       const aSeam = (this.time < 1.5 ? 3e-6 * (1 - this.time / 1.5) : 0) * idt2;
       this.time += dt;
+      if (this.before) this.before(this.time); // the body may be moving: a little each substep, so no cloth is jumped over
       for (let i = 0; i < n; i++) {
         const o = i * 3;
         if (inv[i] === 0) { prev[o] = pos[o]; prev[o + 1] = pos[o + 1]; prev[o + 2] = pos[o + 2]; continue; }
@@ -268,6 +271,7 @@ export class Cloth {
       if (fabric.bendIters > 1) solve(pos, inv, seamPairs, 2, aSeam, true);
       for (let k = 0; k < this.asm.held.length; k++) { const o = this.asm.held[k] * 3 + 1; if (pos[o] < this.holdY[k]) pos[o] = this.holdY[k]; }
       this.body.resolve(pos, prev, inv, n, fabric.thick ?? 0.45, fabric.friction);
+      if (this.before) this.body.resolveLinks(pos, inv, stretch, fabric.thick ?? 0.45);
       // A sewn seam is one line of cloth: once its two sides have met they are welded, so no pass above can leave holes between stitches.
       // (the reach grows with time: a seam that the body or a tight fit holds open is closed all the same, and shows as strain instead)
       if (aSeam === 0) weld(pos, inv, this.asm.welds, Math.min(12, 3 + Math.max(0, this.time - 2) * 3));

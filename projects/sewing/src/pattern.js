@@ -224,6 +224,9 @@ export function meshPiece(piece, h, segs = {}) {
   for (const l of loops) l.forEach((v, k) => { next[v] = l[(k + 1) % l.length]; });
   const rim = {};
   for (const e of es) rim[e.id] = e.chains.flatMap(c => [...c.ids, next[c.ids[c.ids.length - 1]]]);
+  // where an edge carries on past a dart, the place in its rim where each further stretch starts
+  const gaps = {};
+  for (const e of es) if (e.chains.length > 1) { gaps[e.id] = new Set(); let n = 0; for (const c of e.chains) { if (n) gaps[e.id].add(n); n += c.ids.length + 1; } }
   const pleats = [];
   for (const [id, lay] of lays) { const r = rim[id]; pleats.push({ edge: id, s: lay.s, pairs: lay.joins.flatMap(([i, j]) => [r[i], r[j]]), proud: lay.proud.map(i => r[i]) }); }
   const nRim = pts.length, polys = loops.map(l => l.map(v => pts[v]));
@@ -282,7 +285,7 @@ export function meshPiece(piece, h, segs = {}) {
     if (area < h * h * 0.002) continue;
     if (fabric((a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3) && sideOk(ia, ib) && sideOk(ib, ic) && sideOk(ic, ia)) keep.push(ia, ib, ic);
   }
-  const out = { xy: new Float32Array(flat), tris: new Uint32Array(keep), rim, cords, pleats };
+  const out = { xy: new Float32Array(flat), tris: new Uint32Array(keep), rim, gaps, cords, pleats };
   if (folding) {
     // The piece as it starts out on the body: already folded into its pleats.
     const { a, ux, uy, stops, shift } = folding, last = stops.length - 1;

@@ -3,7 +3,7 @@
 
 import * as THREE from '../vendor/three.bundle.min.js';
 import { OrbitControls } from '../vendor/three.bundle.min.js';
-import { buildBody } from './body.js';
+import { buildBody, POSES } from './body.js';
 import { assemble, Cloth, FABRICS, fabricKey, placer } from './cloth.js';
 import { bounds } from './pattern.js';
 
@@ -194,24 +194,43 @@ export function createView3D(app, { canvas }) {
     dirty = true;
   }
 
+  // A garment with the arms out or up is put on with the arms down, as it would be in life: the pieces are laid
+  // on that body, sewn and left to settle, and only then do the arms move to the pose and take the cloth with them.
+  // Until it is draped the mannequin stands with the arms down, and the pieces are laid on it like that.
+  const DRESS_ARM = POSES.stand.arm, SETTLE = 3, ARM_SPEED = 36;
+  let armShown = DRESS_ARM, told = false;
+  const armGoal = () => POSES[body.pose].arm;
+  const showBody = () => { armShown = body.arm; bodyMesh.geometry.dispose(); bodyMesh.geometry = body.geometry(); dirty = true; };
+  /** Arms down to be dressed; a bare mannequin simply stands in its pose. */
+  function armsReady() { body.setArm(asm && asm.count ? DRESS_ARM : armGoal()); body.setArm(body.arm); if (body.arm !== armShown) showBody(); }
+  function startCloth() {
+    armsReady();
+    cloth = new Cloth(asm, body, app.doc.garment.fabric);
+    if (armGoal() !== DRESS_ARM) { cloth.before = moveArms; if (!told) { told = true; app.onSimState('The garment goes on with the arms down. They lift once it is sewn.'); } }
+  }
+  function moveArms(time) {
+    const goal = armGoal(), span = Math.abs(goal - DRESS_ARM) / ARM_SPEED, t = Math.max(0, Math.min(1, (time - SETTLE) / span));
+    body.setArm(DRESS_ARM + (goal - DRESS_ARM) * t * t * (3 - 2 * t));
+  }
+
   /** Bring the scene in line with the document. Cheap when nothing relevant changed. */
   function sync() {
     const g = app.doc.garment, bk = JSON.stringify([app.doc.mannequin.m, app.doc.pose]);
     let rebuilt = false;
     if (bk !== bodyKey) {
       const first = !body;
-      body = buildBody(app.doc.mannequin.m, app.doc.pose); bodyKey = bk; app.body = body;
+      body = buildBody(app.doc.mannequin.m, app.doc.pose, DRESS_ARM); bodyKey = bk; app.body = body;
       floor.position.y = body.floorY - 0.05;
       seatMesh.visible = !!body.seat;
       if (body.seat) { seatMesh.scale.set(body.seat.r, 1.6, body.seat.r); seatMesh.position.set(body.seat.cx, body.seat.y - 0.8, body.seat.cz); }
-      bodyMesh.geometry.dispose(); bodyMesh.geometry = body.geometry();
+      showBody();
       frame(first); rebuilt = true;
     }
     const gk = JSON.stringify([g.pieces.filter(p => p.placement).map(p => [p.id, p.pts, p.cuts, p.cords, p.placement, p.color]), g.seams.map(s => [s.id, s.a, s.b, s.ax, s.bx, s.rev, s.color, s.g])]);
     if (rebuilt || gk !== garmentKey) {
       garmentKey = gk;
       running = false; cloth = null;
-      asm = assemble(g, body, app.meshSize, meshCache);
+      asm = assemble(g, body, app.meshSize, meshCache); armsReady();
       buildParts(); pushPositions(); if (tight) paintTight();
     }
     if (lookKey !== g.fabric) { lookKey = g.fabric; for (const p of parts) look(p.mesh.material); }
@@ -234,7 +253,7 @@ export function createView3D(app, { canvas }) {
     if (running && cloth) {
       const t0 = performance.now();
       let ok = false;
-      try { ok = cloth.step(dt); } catch (err) { running = false; cloth = null; app.onSimError(err); return; }
+      try { ok = cloth.step(dt); if (body.arm !== armShown) showBody(); } catch (err) { running = false; cloth = null; app.onSimError(err); return; }
       if (!ok) { running = false; app.onSimState('The drape became unstable and was reset. Try moving the pieces closer to the body.'); }
       pushPositions();
       // If the device cannot keep up, trade some accuracy for smoothness.
@@ -251,13 +270,13 @@ export function createView3D(app, { canvas }) {
     get running() { return running; },
     get hasCloth() { return !!asm && asm.count > 0; },
     get draped() { return !!cloth; },
-    play() { if (!asm || !asm.count) return false; if (!cloth) cloth = new Cloth(asm, body, app.doc.garment.fabric); running = true; sync(); return true; },
+    play() { if (!asm || !asm.count) return false; if (!cloth) startCloth(); running = true; sync(); return true; },
     pause() { running = false; cloth?.release(); sync(); },
-    reset() { running = false; cloth = null; if (asm) pushPositions(); sync(); },
+    reset() { running = false; cloth = null; armsReady(); if (asm) pushPositions(); sync(); },
     setFabric(k) { if (cloth) cloth.fabric = FABRICS[fabricKey(k)]; for (const p of parts) look(p.mesh.material); if (tight) paintTight(); dirty = true; },
     get tight() { return tight; },
     setTight(on) { tight = !!on; paintTight(); },
     seamGap: () => cloth ? cloth.seamGap() : null,
-    debug: () => ({ camera, scene, body, asm, cloth }),
+    debug: () => ({ camera, scene, body, dress: body, asm, cloth }),
   };
 }

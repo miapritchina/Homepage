@@ -236,9 +236,19 @@ sheet; it comes out at about 150 cm from the lengths above. The curved lengths
 - **Damaged files.** A project file with points more than 30 m from the origin is refused, and a piece more than 6 m
   across is left out of the drape.
 
+## Poses
+
+A garment is put on with the arms down, whatever the pose: the pieces are laid on that body, sewn and left to settle
+for three seconds, and only then do the arms move out or up, taking the cloth with them. Laying sleeves straight onto
+raised arms left them far from their armholes, and the seams tore holes on the way in. Until it is draped, the dressed
+mannequin therefore stands with its arms down; a bare one shows the pose at once. Sitting is still laid on directly.
+
+Where an edge runs on past a dart, the dart's mouth is no part of the edge's length when the two sides of a seam are
+matched; counting it made the side seams of every darted bodice pucker.
+
 ## Known limits
 
 - Cloth does not collide with itself or with other pieces, only with the body.
 - A seam joins one whole edge to one whole edge. To sew part of an edge, add a
   corner point with the Shape tool to split it.
-- One body shape (female), one pose.
+- One body shape (female).
