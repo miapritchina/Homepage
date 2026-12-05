@@ -1,7 +1,7 @@
 // Calico: application state, undo history, and the controls around the two views.
 
 import { FIELDS, MIA, POSES, STANDARD, statureOf, withStature } from './body.js';
-import { FABRICS } from './cloth.js';
+import { FABRICS, fabricKey } from './cloth.js';
 import { PIECE_COLORS, SEAM_COLORS, STARTERS, bounds, cutSeams, edgeAt, edgeById, edges, exampleDress, mirrored, onFabric, rings, seamSides, tidy, uid } from './pattern.js';
 import { importSvg, scalePieces } from './svgimport.js';
 import { DESIGN_OPTIONS, designName, draftDesign, sketch, thumb, validDesign } from './design.js';
@@ -18,7 +18,7 @@ const newId = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4x
 const clone = o => JSON.parse(JSON.stringify(o));
 // Starter bodies have fixed ids, so two devices sharing a library do not end up with two of each.
 const SEED_MIA = '00000000-0000-4000-8000-0000000000a1', SEED_STANDARD = '00000000-0000-4000-8000-0000000000a2';
-const emptyGarment = () => ({ id: newId(), name: 'Untitled garment', fabric: 'medium', pieces: [], seams: [] });
+const emptyGarment = () => ({ id: newId(), name: 'Untitled garment', fabric: 'cotton', pieces: [], seams: [] });
 
 // ---------- state ----------
 
@@ -380,7 +380,7 @@ function renderChrome() {
   $('simulate').textContent = running ? 'Pause' : view3d.draped ? 'Continue' : 'Simulate';
   $('simulate').classList.toggle('running', running);
   $('reset').disabled = !view3d.draped;
-  $('fabric').textContent = `${FABRICS[g.fabric]?.label || 'Medium'} ▾`;
+  $('fabric').textContent = `${FABRICS[fabricKey(g.fabric)].label} ▾`;
   $('pose').textContent = `${POSES[app.doc.pose].label} ▾`;
   for (const b of $('tools').children) b.setAttribute('aria-pressed', b.dataset.tool === app.tool);
 
@@ -1009,7 +1009,7 @@ function validGarment(g) {
   for (const s of g.seams) for (const k of ['ax', 'bx']) { const more = Array.isArray(s[k]) ? s[k].filter(end).slice(0, 12).map(e => ({ p: e.p, e: e.e })) : []; if (more.length) s[k] = more; else delete s[k]; }
   for (const s of g.seams) { s.color = colour(s.color) || SEAM_COLORS[0]; s.rev = s.rev === true || s.rev === false ? s.rev : null; if (!(num(s.g) && s.g >= 0.3 && s.g < 1)) delete s.g; if (s.via !== 'neck') delete s.via; }
   g.name = String(g.name || 'Untitled garment').slice(0, 60);
-  g.fabric = FABRICS[g.fabric] ? g.fabric : 'medium';
+  g.fabric = fabricKey(g.fabric);
   if (!id(g.id)) g.id = newId();
   return true;
 }
@@ -1129,7 +1129,7 @@ $('file-svg').addEventListener('change', async e => {
 
 // ---------- top bar, panes ----------
 
-$('fabric').addEventListener('click', e => openMenu(e.currentTarget, Object.entries(FABRICS).map(([k, f]) => `<button data-fabric="${k}"${k === app.doc.garment.fabric ? ' aria-current="true"' : ''}>${f.label}</button>`).join('')));
+$('fabric').addEventListener('click', e => openMenu(e.currentTarget, Object.entries(FABRICS).map(([k, f]) => `<button data-fabric="${k}"${k === fabricKey(app.doc.garment.fabric) ? ' aria-current="true"' : ''}>${f.label}<small>${f.hint}</small></button>`).join('')));
 $('tools').addEventListener('click', e => { const t = e.target.dataset.tool; if (!t) return; app.tool = t; app.pendingEdge = app.joinSeam = null; app.mode = null; app.cutPts = []; app.draft = null; app.sel.pt = app.sel.seg = app.sel.cord = null; if (t !== 'sew') app.sel.seam = null; render(); });
 $('views').addEventListener('click', e => openMenu(e.currentTarget, '<button data-view="front">Front</button><button data-view="side">Side</button><button data-view="back">Back</button>'));
 $('undo').addEventListener('click', undo); $('redo').addEventListener('click', redo);

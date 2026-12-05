@@ -7,11 +7,20 @@
 
 import { bounds, edges, meshPiece, seamSides } from './pattern.js';
 
+// bend: how easily the cloth folds (larger is softer); bendIters: extra passes that make it hold its shape;
+// stretch: give along the cloth; limit: the most it may lengthen; drag: how much the air slows it;
+// thick: how far it sits off the body, in cm; rough and opacity are for its look.
 export const FABRICS = {
-  light: { label: 'Light', hint: 'voile, lining', bend: 4e-4, stretch: 4e-8, drag: 2.2, friction: 0.35 },
-  medium: { label: 'Medium', hint: 'cotton, linen', bend: 4e-5, stretch: 1e-8, drag: 1.4, friction: 0.5 },
-  heavy: { label: 'Heavy', hint: 'denim, wool', bend: 3e-6, stretch: 0, drag: 0.9, friction: 0.6 },
+  chiffon: { label: 'Chiffon', hint: 'sheer and floaty', bend: 6e-4, stretch: 0, limit: 0.02, drag: 3.2, friction: 0.3, thick: 0.3, rough: 0.8, opacity: 0.72 },
+  satin: { label: 'Satin', hint: 'fluid and slippery', bend: 1.5e-4, stretch: 0, limit: 0.02, drag: 1.3, friction: 0.12, thick: 0.4, rough: 0.32 },
+  jersey: { label: 'Jersey', hint: 'a knit: soft, stretches', bend: 4e-4, stretch: 5e-6, drag: 1.6, friction: 0.55, thick: 0.45, rough: 0.95 },
+  cotton: { label: 'Cotton', hint: 'lawn, poplin, linen', bend: 2e-5, stretch: 0, limit: 0.015, drag: 1.5, friction: 0.5, thick: 0.45, rough: 0.9 },
+  taffeta: { label: 'Taffeta', hint: 'light but crisp', bend: 2e-6, bendIters: 2, stretch: 0, limit: 0.01, drag: 1.8, friction: 0.35, thick: 0.4, rough: 0.5 },
+  denim: { label: 'Denim', hint: 'heavy and stiff', bend: 0, bendIters: 3, stretch: 0, limit: 0.01, drag: 0.8, friction: 0.65, thick: 0.6, rough: 1 },
 };
+const OLD_FABRICS = { light: 'chiffon', medium: 'cotton', heavy: 'denim' };
+/** The key of a fabric that exists, for a key that may be an old one or unknown. */
+export const fabricKey = k => (FABRICS[k] ? k : OLD_FABRICS[k] || 'cotton');
 
 /** How a piece's flat points land on the body for its current placement. */
 export function placer(piece, body, placement = piece.placement) {
@@ -148,9 +157,9 @@ export function assemble(garment, body, h = 2.2, cache = null) {
 }
 
 export class Cloth {
-  constructor(asm, body, fabricKey) {
+  constructor(asm, body, key) {
     this.asm = asm; this.body = body;
-    this.fabric = FABRICS[fabricKey] || FABRICS.medium;
+    this.fabric = FABRICS[fabricKey(key)];
     const n = asm.count;
     this.n = n;
     this.pos = new Float32Array(asm.pos);
@@ -222,13 +231,17 @@ export class Cloth {
         pos[o] += dx * k; pos[o + 1] += dy * k; pos[o + 2] += dz * k;
       }
       solve(pos, inv, seamPairs, 2, aSeam, true);
-      solve(pos, inv, stretch, 3, aS, false);
-      solve(pos, inv, bend, 3, aB, false);
+      for (let k = fabric.stretchIters || 1; k > 0; k--) solve(pos, inv, stretch, 3, aS, false);
+      // a stiff cloth is soft for the first seconds, so its seams can close before it holds its shape
+      for (let k = this.time < 2.5 ? 1 : fabric.bendIters || 1; k > 0; k--) solve(pos, inv, bend, 3, this.time < 2.5 ? Math.max(aB, 4e-5 * idt2) : aB, false);
       // Cords draw in over the first two seconds, so the cloth has time to fold.
       if (ties.length) { const ease = Math.min(1, this.time / 2); solve(pos, inv, ties, 3, 0, false, 1 + (1 - ease) * 0.6); solve(pos, inv, ties, 3, 0, false, 1 + (1 - ease) * 0.6); }
       solve(pos, inv, seamPairs, 2, aSeam, true);
+      // woven cloth hardly stretches: whatever the passes above left over the limit is taken up here
+      if (fabric.limit !== undefined) solve(pos, inv, stretch, 3, 0, false, 1 + fabric.limit);
+      if (fabric.bendIters > 1) solve(pos, inv, seamPairs, 2, aSeam, true);
       for (let k = 0; k < this.asm.held.length; k++) { const o = this.asm.held[k] * 3 + 1; if (pos[o] < this.holdY[k]) pos[o] = this.holdY[k]; }
-      this.body.resolve(pos, prev, inv, n, 0.45, fabric.friction);
+      this.body.resolve(pos, prev, inv, n, fabric.thick ?? 0.45, fabric.friction);
       const idt = 1 / dt;
       for (let o = 0; o < n * 3; o++) vel[o] = (pos[o] - prev[o]) * idt;
     }

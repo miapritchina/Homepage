@@ -4,7 +4,7 @@
 import * as THREE from '../vendor/three.bundle.min.js';
 import { OrbitControls } from '../vendor/three.bundle.min.js';
 import { buildBody } from './body.js';
-import { assemble, Cloth, FABRICS, placer } from './cloth.js';
+import { assemble, Cloth, FABRICS, fabricKey, placer } from './cloth.js';
 import { bounds } from './pattern.js';
 
 export function createView3D(app, { canvas }) {
@@ -128,6 +128,12 @@ export function createView3D(app, { canvas }) {
     controls.update(); dirty = true;
   }
 
+  // how the chosen fabric looks: matt or shiny, solid or sheer
+  let lookKey = '';
+  function look(mat) {
+    const f = FABRICS[fabricKey(app.doc.garment.fabric)];
+    mat.roughness = f.rough ?? 0.9; mat.transparent = (f.opacity ?? 1) < 1; mat.opacity = f.opacity ?? 1; mat.depthWrite = !mat.transparent; mat.needsUpdate = true;
+  }
   function buildParts() {
     for (const p of parts) { p.mesh.geometry.dispose(); p.mesh.material.dispose(); }
     clothGroup.clear();
@@ -135,7 +141,7 @@ export function createView3D(app, { canvas }) {
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(part.n * 3), 3));
       geo.setIndex(new THREE.BufferAttribute(part.tris, 1));
-      const mat = new THREE.MeshStandardMaterial({ color: part.color, roughness: 0.9, side: THREE.DoubleSide });
+      const mat = new THREE.MeshStandardMaterial({ color: part.color, side: THREE.DoubleSide }); look(mat);
       const mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false;
       clothGroup.add(mesh);
       return { id: part.id, mesh, start: part.start, n: part.n };
@@ -185,6 +191,7 @@ export function createView3D(app, { canvas }) {
       asm = assemble(g, body, app.meshSize, meshCache);
       buildParts(); pushPositions();
     }
+    if (lookKey !== g.fabric) { lookKey = g.fabric; for (const p of parts) look(p.mesh.material); }
     for (const p of parts) { p.mesh.material.emissive.set(p.id === app.sel.piece ? 0x2c0f0a : 0x000000); }
     dirty = true;
   }
@@ -224,7 +231,7 @@ export function createView3D(app, { canvas }) {
     play() { if (!asm || !asm.count) return false; if (!cloth) cloth = new Cloth(asm, body, app.doc.garment.fabric); running = true; sync(); return true; },
     pause() { running = false; cloth?.release(); sync(); },
     reset() { running = false; cloth = null; if (asm) pushPositions(); sync(); },
-    setFabric(k) { if (cloth) cloth.fabric = FABRICS[k] || FABRICS.medium; },
+    setFabric(k) { if (cloth) cloth.fabric = FABRICS[fabricKey(k)]; for (const p of parts) look(p.mesh.material); dirty = true; },
     seamGap: () => cloth ? cloth.seamGap() : null,
     debug: () => ({ camera, scene, body, asm, cloth }),
   };

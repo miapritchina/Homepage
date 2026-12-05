@@ -56,7 +56,8 @@ Without Supabase, saved items live in this browser on this device only.
 ## Printing
 
 **Garment → Print pattern (PDF)…** saves the pattern at full size, split over Letter or A4 pages.
-Print at 100% ("actual size"); every page has a 5 cm bar to check. Pages are named A1, A2, B1…;
+Print at 100% ("actual size"). The cover sheet carries the same frame, diamonds and 5 cm bar as the pattern
+pages, plus a 10 cm test square, so you can print it alone first and measure it. Pages are named A1, A2, B1…;
 glue them edge to edge on their frames, where the diamonds meet. The cover sheet shows how they go
 together. By default the pieces lie over one another in different colours, which takes far fewer
 pages and suits tracing with carbon paper; untick the box to lay them side by side. Pieces on the
@@ -115,6 +116,15 @@ and blending, flow through, cut and spread, pivot.
   **Unlink mirror** separates them.
 - **New pieces**: **+ Piece** has **Draw a piece** (tap each corner, tap the first again to
   close), **Rectangle…** by size, blocks drafted from the body, and SVG import.
+
+## Fabrics
+
+The fabric menu above the body has six cloths: **Chiffon** (sheer, floaty, collapses into folds), **Satin**
+(fluid, slippery, shiny), **Jersey** (a knit: it stretches and hangs longer), **Cotton**, **Taffeta** (light
+but crisp) and **Denim** (thick and stiff; it stands away from the body). They differ in how easily they fold,
+how much they may stretch (wovens about 1-2%, jersey far more), how the air slows them, how they slide on the
+body, how thick they are, and how they look. There is no grain: cloth behaves the same along and across, so
+bias cuts do not hang differently yet. Garments saved as Light, Medium or Heavy open as Chiffon, Cotton or Denim.
 
 ## Sewing, placing and poses
 

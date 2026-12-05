@@ -400,7 +400,7 @@ export function exampleDress(m) {
     seam(sf, 2, sb, 4), seam(sf, 4, sb, 2),
     seam(front, 5, sf, 1), seam(back, 5, sb, 1),
   ];
-  return { id: uid('g'), name: 'Example dress', fabric: 'medium', pieces, seams };
+  return { id: uid('g'), name: 'Example dress', fabric: 'cotton', pieces, seams };
 }
 
 /** The two sides of a seam, each a list of { p: piece id, e: edge id }. A side can chain several edges end to end. */

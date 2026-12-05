@@ -251,5 +251,5 @@ export function draftDesign(d, m) {
   }
   tidy(pieces);
   const name = designName(d);
-  return { id: uid('g'), name: name[0].toUpperCase() + name.slice(1), fabric: 'medium', pieces, seams };
+  return { id: uid('g'), name: name[0].toUpperCase() + name.slice(1), fabric: 'cotton', pieces, seams };
 }

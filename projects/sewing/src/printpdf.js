@@ -106,21 +106,32 @@ export function patternPdf(garment, { paper = 'letter', stack = true, units = 'c
     const bx0 = c * TW, by1 = H * PT - r * TH, by0 = by1 - TH, bx1 = bx0 + TW;
     if (used.some(u => u[0] < bx1 && u[2] > bx0 && u[1] < by1 && u[3] > by0)) tiles.push([r, c]);
   }
+  const dia = (px, py, grey = 0.3) => `${grey} g ${n(px)} ${n(py + 7)} m ${n(px + 7)} ${n(py)} l ${n(px)} ${n(py - 7)} l ${n(px - 7)} ${n(py)} l f\n`;
+  const bar = units === 'in' ? 144 : 5 * PT;
+  const scaleBar = () => `0 G 1 w ${n(MARGIN)} 18 m ${n(MARGIN + bar)} 18 l S ${n(MARGIN)} 14 m ${n(MARGIN)} 22 l S ${n(MARGIN + bar)} 14 m ${n(MARGIN + bar)} 22 l S\n` + T(units === 'in' ? '2 in' : '5 cm', MARGIN + bar + 5, 15, 8);
   // cover sheet: how the pages go together
   {
-    const k = Math.min((PW - 2 * MARGIN) / (cols * TW), 300 / (rows * TH)), mx = MARGIN, my = PH - MARGIN - 150 - rows * TH * k;
+    const k = Math.min((PW - 2 * MARGIN - 24) / (cols * TW), 300 / (rows * TH)), mx = MARGIN + 12, my = PH - MARGIN - 160 - rows * TH * k;
     const notes = [`${tiles.length} page${tiles.length === 1 ? '' : 's'} on ${paperName} paper. Print at 100% ("actual size"), not "fit to page".`,
-      `Check the scale: the bar at the foot of every page must measure exactly ${units === 'in' ? '2 inches' : '5 cm'}.`,
+      `Check the scale: the bar at the foot of every page must measure exactly ${units === 'in' ? '2 inches' : '5 cm'}, and the square below ${units === 'in' ? '4 inches' : '10 cm'}.`,
       'Glue the pages edge to edge on their frames. The diamonds on a shared edge meet,', 'and each edge names the page that lies beyond it.',
       'No seam allowance is included. Edges with the same number are sewn together.',
       ...(stack ? ['The pieces lie over one another to save paper: trace each colour separately.'] : [])];
-    let b = T(garment.name || 'Pattern', MARGIN, PH - MARGIN - 20, 20) + notes.map((t, i) => T(t, MARGIN, PH - MARGIN - 44 - i * 14, 10)).join('');
+    let b = T(garment.name || 'Pattern', mx, PH - MARGIN - 30, 20) + notes.map((t, i) => T(t, mx, PH - MARGIN - 54 - i * 14, 10)).join('');
     b += `q 1 0 0 1 ${n(mx)} ${n(my)} cm ${n(k)} 0 0 ${n(k)} 0 0 cm 1 0 0 1 0 ${n(rows * TH - H * PT)} cm /P Do Q\n`;
     for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
       const on = tiles.some(t => t[0] === r && t[1] === c), px = mx + c * TW * k, py = my + (rows - 1 - r) * TH * k;
       b += `0.6 G 0.5 w ${n(px)} ${n(py)} ${n(TW * k)} ${n(TH * k)} re S\n` + T(on ? label(r, c) : '-', px + 3, py + TH * k - 11, 9, 0.45);
     }
-    list.forEach((s, i) => { b += `BT /F1 10 Tf ${INKS[i % INKS.length].map(n).join(' ')} rg ${n(MARGIN)} ${n(my - 22 - i * 14)} Td (${esc(`${s.name}: ${s.how}`)}) Tj ET\n`; });
+    list.forEach((s, i) => { b += `BT /F1 10 Tf ${INKS[i % INKS.length].map(n).join(' ')} rg ${n(mx)} ${n(my - 22 - i * 14)} Td (${esc(`${s.name}: ${s.how}`)}) Tj ET\n`; });
+    // the same frame, diamonds and scale bar as the pattern pages, so this sheet alone is enough for a test print
+    b += `0.55 G 0.5 w ${n(MARGIN)} ${n(MARGIN)} ${n(TW)} ${n(TH)} re S\n`;
+    for (const t of [0.2, 0.5, 0.8]) b += dia(MARGIN, MARGIN + TH * t, 0.6) + dia(PW - MARGIN, MARGIN + TH * t, 0.6) + dia(MARGIN + TW * t, MARGIN, 0.6) + dia(MARGIN + TW * t, PH - MARGIN, 0.6);
+    // a test square
+    const sq = units === 'in' ? 288 : 10 * PT, sx = PW - MARGIN - sq - 24, sy = MARGIN + 30;
+    b += `0 G 0.8 w ${n(sx)} ${n(sy)} ${n(sq)} ${n(sq)} re S\n` + T(units === 'in' ? 'Test square: 4 in x 4 in' : 'Test square: 10 cm x 10 cm', sx + 8, sy + sq - 16, 10) + T('Print this page alone first and measure it.', sx + 8, sy + sq - 30, 9, 0.3)
+      + T(`The frame measures ${units === 'in' ? `${n(TW / 72)} x ${n(TH / 72)} in` : `${n(TW / PT)} x ${n(TH / PT)} cm`}.`, sx + 8, sy + sq - 43, 9, 0.3);
+    b += scaleBar() + T(`${garment.name || 'Pattern'}  -  cover`, PW / 2 - 40, 15, 8, 0.3);
     page(b);
   }
   for (const [r, c] of tiles) {
@@ -128,14 +139,11 @@ export function patternPdf(garment, { paper = 'letter', stack = true, units = 'c
     let b = `q ${n(MARGIN)} ${n(MARGIN)} ${n(TW)} ${n(TH)} re W n 1 0 0 1 ${n(MARGIN - c * TW)} ${n(MARGIN - (H * PT - (r + 1) * TH))} cm /P Do Q\n`;
     b += `0.55 G 0.5 w ${n(MARGIN)} ${n(MARGIN)} ${n(TW)} ${n(TH)} re S\n`;
     b += `BT /F1 60 Tf 0.9 g ${n(PW / 2 - 34)} ${n(PH / 2 - 20)} Td (${label(r, c)}) Tj ET\n`;
-    const dia = (px, py) => `0.3 g ${n(px)} ${n(py + 7)} m ${n(px + 7)} ${n(py)} l ${n(px)} ${n(py - 7)} l ${n(px - 7)} ${n(py)} l f\n`;
     if (has(r, c + 1)) b += dia(PW - MARGIN, PH / 2) + dia(PW - MARGIN, MARGIN + TH * 0.2) + dia(PW - MARGIN, MARGIN + TH * 0.8) + T(`> ${label(r, c + 1)}`, PW - MARGIN - 30, PH / 2 + 12, 9, 0.3);
     if (has(r, c - 1)) b += dia(MARGIN, PH / 2) + dia(MARGIN, MARGIN + TH * 0.2) + dia(MARGIN, MARGIN + TH * 0.8) + T(`${label(r, c - 1)} <`, MARGIN + 6, PH / 2 + 12, 9, 0.3);
     if (has(r - 1, c)) b += dia(PW / 2, PH - MARGIN) + dia(MARGIN + TW * 0.2, PH - MARGIN) + dia(MARGIN + TW * 0.8, PH - MARGIN) + T(`^ ${label(r - 1, c)}`, PW / 2 + 12, PH - MARGIN - 14, 9, 0.3);
     if (has(r + 1, c)) b += dia(PW / 2, MARGIN) + dia(MARGIN + TW * 0.2, MARGIN) + dia(MARGIN + TW * 0.8, MARGIN) + T(`v ${label(r + 1, c)}`, PW / 2 + 12, MARGIN + 8, 9, 0.3);
-    // scale bar in the bottom margin
-    const bar = units === 'in' ? 144 : 5 * PT;
-    b += `0 G 1 w ${n(MARGIN)} 18 m ${n(MARGIN + bar)} 18 l S ${n(MARGIN)} 14 m ${n(MARGIN)} 22 l S ${n(MARGIN + bar)} 14 m ${n(MARGIN + bar)} 22 l S\n` + T(units === 'in' ? '2 in' : '5 cm', MARGIN + bar + 5, 15, 8) + T(`${garment.name || 'Pattern'}  ·  page ${label(r, c)}`.replace('·', '-'), PW / 2 - 40, 15, 8, 0.3);
+    b += scaleBar() + T(`${garment.name || 'Pattern'}  -  page ${label(r, c)}`, PW / 2 - 40, 15, 8, 0.3);
     page(b);
   }
   objs[pagesId - 1] = `<< /Type /Pages /Kids [${kids.map(k => `${k} 0 R`).join(' ')}] /Count ${kids.length} >>`;

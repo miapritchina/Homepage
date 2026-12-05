@@ -292,3 +292,5 @@ body.designing .split { display: none; }
 }
 .check { display: flex; gap: 10px; align-items: center; min-height: var(--tap); font-size: 13px; }
 .check input { width: 20px; height: 20px; accent-color: var(--ink); }
+
+.menu button small { margin-left: auto; padding-left: 14px; color: var(--muted); font-size: 11px; white-space: nowrap; }
