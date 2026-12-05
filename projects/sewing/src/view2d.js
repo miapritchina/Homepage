@@ -88,7 +88,7 @@ export function createView2D(app, svg) {
         const on = sel && app.sel.cord === ci;
         h += `<line class="cord${on ? ' on' : ''}" x1="${f(c.a[0])}" y1="${f(c.a[1])}" x2="${f(c.b[0])}" y2="${f(c.b[1])}" stroke-width="${px(on ? 3 : 2)}" stroke-dasharray="${px(7)} ${px(5)}"/>`;
         if (k > 2.4) h += `<text class="label sub gather-t" x="${f(c.a[0] + (c.b[0] - c.a[0]) * 0.5)}" y="${f(c.a[1] + (c.b[1] - c.a[1]) * 0.5 - px(22))}" font-size="${px(10)}">drawstring, ${c.pull < 1 ? esc(app.fmt(Math.hypot(c.b[0] - c.a[0], c.b[1] - c.a[1]) * c.pull)) : 'loose'}</text>`;
-        if (app.tool === 'edit' && sel && !app.mode) {
+        if ((app.tool === 'edit' || app.tool === 'sew') && sel && !app.mode) {
           h += `<line class="hit" x1="${f(c.a[0])}" y1="${f(c.a[1])}" x2="${f(c.b[0])}" y2="${f(c.b[1])}" stroke-width="${px(26)}" data-h="cord" data-piece="${p.id}" data-i="${ci}"/>`;
           [c.a, c.b].forEach((q, end) => {
             h += `<circle class="ctl" cx="${f(q[0])}" cy="${f(q[1])}" r="${px(7)}" stroke-width="${px(1.5)}"/><circle class="hit-fill" cx="${f(q[0])}" cy="${f(q[1])}" r="${px(22)}" data-h="cordend" data-piece="${p.id}" data-i="${ci}" data-end="${end}"/>`;
@@ -127,6 +127,19 @@ export function createView2D(app, svg) {
         });
       });
       h += '</g>';
+    }
+    // A seam laid side by side: the second piece, drawn where it would lie if the seam were already sewn and the
+    // two were flat on the table, so that the lines crossing the seam (hem, waist, neckline) can be trued.
+    const lay = app.lay && g.seams.find(s => s.id === app.lay.seam);
+    if (lay) {
+      const A = app.piece(lay.a.p), B = app.piece(lay.b.p), ea = A && edges(A).find(e => e.id === lay.a.e), eb = B && edges(B).find(e => e.id === lay.b.e);
+      if (ea && eb && A !== B) {
+        const ends = e => { const p0 = e.chains[0].poly, p1 = e.chains[e.chains.length - 1].poly, n = p1.length; return [[p0[0], p0[1]], [p1[n - 1], p1[n - 2]]]; };
+        const [pa, ta] = ends(ea)[app.lay.end ? 1 : 0], [pb, tb] = ends(eb)[app.lay.end ? 0 : 1];
+        const deg = (Math.atan2(ta[1] - pa[1], ta[0] - pa[0]) - Math.atan2(tb[1] - pb[1], tb[0] - pb[0])) * 180 / Math.PI;
+        h += `<g class="ghost" transform="translate(${f(A.pos.x + pa[0])} ${f(A.pos.y + pa[1])}) rotate(${f(deg)}) translate(${f(-pb[0])} ${f(-pb[1])})"><path d="${pathData(B)}" fill="${esc(B.color)}" fill-rule="evenodd" stroke-width="${px(1.5)}" stroke-dasharray="${px(6)} ${px(4)}"/><text class="label" x="${f(bounds(B).cx)}" y="${f(bounds(B).cy)}" font-size="${px(11)}">${esc(B.name)}</text></g>`;
+        h += `<circle class="ghost-pin" cx="${f(A.pos.x + pa[0])}" cy="${f(A.pos.y + pa[1])}" r="${px(6)}" stroke-width="${px(2)}"/>`;
+      }
     }
     if (app.tool === 'draw' && app.draft) {
       const d = app.draft;
@@ -167,6 +180,7 @@ export function createView2D(app, svg) {
     if (!t) return;
     const d = t.dataset, piece = app.piece(d.piece);
     if (!piece) return;
+    if (app.tool === 'move') { drag.kind = 'piece'; drag.piece = piece; drag.px = piece.pos.x; drag.py = piece.pos.y; return; }
     if (d.h === 'piece') { drag.kind = 'piece'; drag.piece = piece; drag.px = piece.pos.x; drag.py = piece.pos.y; }
     else if (d.h === 'pt') {
       drag.kind = 'pt'; drag.piece = piece; drag.i = +d.i; drag.pts = rings(piece)[+d.r]; drag.orig = JSON.stringify(drag.pts);
@@ -264,6 +278,8 @@ export function createView2D(app, svg) {
     if (app.tool === 'draw') return app.draftTap(d.wx, d.wy, 18 / view.k);
     if (app.mode === 'cut' || app.mode === 'spread') return app.cutTap(d.wx, d.wy, 34 / view.k);
     if (app.mode === 'dart-move') return app.dartTap(d.wx, d.wy, 34 / view.k);
+    if (app.tool === 'move') return app.select(t.piece || null);
+    if (app.tool === 'sew' && (t.h === 'cord' || t.h === 'cordend')) { app.pendingEdge = null; app.sel.piece = t.piece; app.sel.cord = +t.i; app.sel.pt = app.sel.seg = null; return app.touch(); }
     if (app.tool === 'sew' || app.mode === 'glue') {
       // Fat touch targets overlap near corners, so pick the edge that is really closest to the finger.
       let best = null, bd = 24 / view.k;

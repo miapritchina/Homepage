@@ -135,6 +135,10 @@ body[data-drawer]:not([data-drawer=""]) .split { margin-right: min(360px, 92vw);
 .gather { fill: none; stroke: var(--ink); opacity: 0.55; pointer-events: none; }
 .gather-t { fill: var(--ink); }
 .cutline { stroke: var(--seal); fill: none; pointer-events: none; }
+.ghost { pointer-events: none; }
+.ghost path { fill-opacity: 0.28; stroke: var(--ink); }
+.ghost text { opacity: 0.6; }
+.ghost-pin { fill: none; stroke: var(--seal); pointer-events: none; }
 .cord { stroke: var(--seal); fill: none; pointer-events: none; }
 .cord.on { stroke-dasharray: none; }
 .sg { stroke: var(--ink); }

@@ -19,7 +19,7 @@ npx http-server ..   # then open /sewing/
 | `src/body.js` | The mannequin, built from measurements. The torso is one radial function `r(angle, height)`, used both for the mesh and for cloth collision; limbs are capsule chains. Also defines the snap points and how a flat piece wraps around each one. |
 | `src/pattern.js` | Piece outlines, sewing edges, triangulation, and the starter pieces (drafted from the current body). |
 | `src/cloth.js` | Turns placed pieces and seams into a particle mesh and drapes it (position-based dynamics with small substeps). |
-| `src/view2d.js` | The pattern table: Shape and Sew tools. |
+| `src/view2d.js` | The pattern table: Shape, Place and Sew tools. |
 | `src/view3d.js` | The body view: placed pieces, nudging, tugging the fabric. |
 | `src/design.js` | The design sketchbook: the catalogue of elements, their flat sketches, and the pattern drafts. |
 | `src/printpdf.js` | Writes the full-size tiled pattern PDF. |
@@ -137,17 +137,17 @@ and blending, flow through, cut and spread, pivot.
   angle by number. **Diamond dart** adds one inside the piece. In an SVG, a closed shape
   drawn inside a piece is imported as a cut-out; cut-outs with two or four corners are
   sewn closed as darts straight away.
-- **Pleats**: tap an edge, **Pleats…**. Give the number of pleats or the size of one; the
+- **Pleats**: in Sew, tap an edge, **Pleats…**. Give the number of pleats or the size of one; the
   other follows, and the whole edge is pleated (knife pleats). The piece goes on the body
   already folded, and the edge sews at its pleated length.
-- **Drawstring**: tap an edge, **Drawstring…**, and say how far it pulls the edge in
-  (a length or a percentage). **Drawstring across** puts one through the middle of a piece.
+- **Drawstring**: in Sew, tap an edge, **Drawstring…**, and say how far it pulls the edge in
+  (a length or a percentage). Tap a piece there for **Drawstring across**, which puts one through its middle.
 - **Two-finger tap** undoes, three-finger tap redoes.
 - **Example dress**: bodices and skirt panels are on the fold; the right sleeve is the left one mirrored.
 - **Mirror**: tap the piece, **Mirror**. Reshaping either piece changes the other.
   **Unlink mirror** separates them.
 - **New pieces**: **+ Piece** has **Draw a piece** (tap each corner, tap the first again to
-  close), **Rectangle…** and **Circle…** by size, blocks drafted from the body, and SVG import.
+  close), **Rectangle…** and **Circle…** by size (a circle can have a hole in the middle, for a circular skirt or a cape), blocks drafted from the body, and SVG import.
 
 ## Fabrics
 
@@ -164,8 +164,13 @@ red is where the pattern needs more room.
 
 ## Sewing, placing and poses
 
-- **Put on body**: select a piece and pick the place from the menu (in the piece's action
-  bar, or under the body).
+- **Put on body**: in the Place tool, select a piece and pick the place from the menu (in the piece's action
+  bar, or under the body), then turn it or bring it closer. Besides the places on the torso, arms, legs and neck there
+  are three **flat** ones, round the neck, the waist and the hips: the piece lies level like a table top with the body
+  through its middle, and falls from there. That is how a circular skirt or a cape goes on.
+- **Lay side by side**: select a seam in Sew and the second piece is drawn, dashed, where it would lie if the seam were
+  sewn and both were flat on the table, pinned at one end of the seam (**Meet at the other end** swaps ends). The
+  picture stays while you reshape, so the hem, waist or neckline can be trued across the seam. Nothing is moved.
 - **Seams mirror themselves**: when the edges you sew belong to pieces on the fold or to mirrored pieces, the matching
   seam on the other side is sewn too (left sleeve to left armhole also sews right to right). Removing a seam,
   adding an edge to it, gathering it or tying it behind the neck does the same to its mirror image.

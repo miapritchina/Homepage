@@ -456,12 +456,19 @@ export function buildBody(mIn, poseKey = 'stand', armDeg) {
   tubeSnap('neck-front', 'Neck', [0, yNeck + neckLen * 0.5, 0], [0, yNeck - 10, 0], [0, 0, 1], neckR + 1, 0, 'neck-front', true);
   tubeSnap('neck-back', 'Neck back', [0, yNeck + neckLen * 0.5, 0], [0, yNeck - 10, 0], [0, 0, -1], neckR + 1, 0, 'neck-back', true);
 
+  // Flat round the body: the piece lies level, like a table top, with the body through its middle. A circular skirt
+  // or a cape is put on like this, and falls from there.
+  const flatSnap = (id, label, y, r) => snaps.push({ id, label, kind: 'flat', y, mirror: id, pos: [0, y, r + 5], normal: [0, 0, 1] });
+  flatSnap('flat-neck', 'Flat round the neck', yNeck, neckR);
+  flatSnap('flat-waist', 'Flat round the waist', yWaist, wWaist / 2);
+  flatSnap('flat-hips', 'Flat round the hips', yHip, wHip / 2);
+
   if (pose.sit) for (const sn of snaps) if (sn.kind === 'torso' || sn.id.startsWith('leg-')) {
     const tip = bend(add(sn.pos, sn.normal)); sn.pos = bend(sn.pos.slice()); sn.normal = norm(sub(tip, sn.pos));
   }
   /** Cloth laid on the standing body follows the legs, and is lifted onto the stool where it would be under it. */
   const posed = (sn, f) => {
-    if (!pose.sit || sn.id.startsWith('arm-') || sn.id.startsWith('neck-')) return f;
+    if (!pose.sit || sn.id.startsWith('arm-') || sn.id.startsWith('neck-') || sn.kind === 'flat') return f;
     return (u, v, out) => {
       bend(f(u, v, out));
       if (out[1] < seatY + 0.7 && out[1] > seatY - 14 && (out[0] - seat.cx) ** 2 + (out[2] - seat.cz) ** 2 < seat.r * seat.r) out[1] = seatY + 0.7;
@@ -473,8 +480,13 @@ export function buildBody(mIn, poseKey = 'stand', armDeg) {
    * Returns a function mapping a flat point (u to the viewer's right, v up, both in cm,
    * v = 0 at the top of the piece) to a 3D position on the wrap surface of a snap point.
    */
-  function wrapper(snapId, vMin, vMax, offset) {
+  function wrapper(snapId, vMin, vMax, offset, dv = 0) {
     const sn = snaps.find(s => s.id === snapId) || snaps[0];
+    if (sn.kind === 'flat') {
+      // the top of the piece points to the back; `offset` is how far above the level it starts
+      const mid = (vMin + vMax) / 2 - dv, y = sn.y + offset;
+      return (u, v, out) => { out[0] = u; out[1] = y; out[2] = mid - v; return out; };
+    }
     if (sn.kind === 'torso') {
       // a piece that lies wholly below the hips (a flounce on the hem of a dress) still goes round the hips' width, not between the legs
       const env = envelope(sn.yTop + vMin, Math.max(sn.yTop + vMax, yHip), offset);

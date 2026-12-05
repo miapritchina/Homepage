@@ -29,7 +29,7 @@ export function placer(piece, body, placement = piece.placement) {
   let vTop = -Infinity, vMin = Infinity;
   for (const e of edges(piece)) for (const [x, y] of e.poly) { const v = local(x, y)[1]; vTop = Math.max(vTop, v); vMin = Math.min(vMin, v); }
   const dv = placement.dv || 0, du = placement.du || 0;
-  const wrap = body.wrapper(placement.snap, vMin - vTop + dv, dv, placement.offset ?? 3);
+  const wrap = body.wrapper(placement.snap, vMin - vTop + dv, dv, placement.offset ?? 3, dv);
   const base = (x, y, out) => { const [u, v] = local(x, y); return wrap(u + du, v - vTop + dv, out); };
   // A piece with sleeves cut in one (placement.arm = [x, y, degrees]: the shoulder point on the right half of the piece
   // and the slope of the overarm line): what lies beyond the shoulder points is wrapped round the arms, not the torso.
