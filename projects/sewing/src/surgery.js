@@ -332,15 +332,18 @@ export function spreadPiece(piece, p, q, how, amount) {
   const L = Math.hypot(X2.x - X1.x, X2.y - X1.y) || 1, nx0 = -(X2.y - X1.y) / L, ny0 = (X2.x - X1.x) / L;
   const cx = go.reduce((t, v) => t + v.x, 0) / (go.length || 1), cy = go.reduce((t, v) => t + v.y, 0) / (go.length || 1);
   const side = Math.sign((cx - X1.x) * nx0 + (cy - X1.y) * ny0) || 1, nx = nx0 * side, ny = ny0 * side;
-  let tf;
+  let tf, th = 0;
   if (!hinge) tf = (x, y) => [x + nx * amount, y + ny * amount];
   else {
-    let th = amount / L;
+    th = amount / L;
     const rot = (x, y, a) => [hinge.x + (x - hinge.x) * Math.cos(a) - (y - hinge.y) * Math.sin(a), hinge.y + (x - hinge.x) * Math.sin(a) + (y - hinge.y) * Math.cos(a)];
     const t = rot(far.x, far.y, 0.01); if (((t[0] - far.x) * nx + (t[1] - far.y) * ny) < 0) th = -th;
     tf = (x, y) => rot(x, y, th);
   }
   const hull = flat([X2, ...go, X1]);
+  // Which part keeps its place: the larger one. A slash down the middle (a sleeve) opens equally to both sides, so the piece stays centred.
+  const size = poly => Math.abs(poly.reduce((t, a, i) => { const b = poly[(i + 1) % poly.length]; return t + a[0] * b[1] - b[0] * a[1]; }, 0)) / 2;
+  const aGo = size(hull), aStay = size(flat(stay)), back = piece.fold ? 0 : Math.min(aGo, aStay) > 0.6 * Math.max(aGo, aStay) ? 0.5 : aGo > aStay ? 1 : 0;
   const move = v => { const o = { ...v }; [o.x, o.y] = tf(v.x, v.y).map(round); if (v.c) { o.c = []; for (let k = 0; k < v.c.length; k += 2) o.c.push(...tf(v.c[k], v.c[k + 1]).map(round)); } return o; };
   const moved = go.map(move), mk = v => { const o = move(v); o.id = piece.nextPt++; o.smooth = true; delete o.en; delete o.g; delete o.pl; delete o.dart; return o; };
   const out = [...stay];
@@ -352,6 +355,12 @@ export function spreadPiece(piece, p, q, how, amount) {
   for (const c of piece.cuts || []) if (within(c[0].x, c[0].y, hull)) c.splice(0, c.length, ...c.map(move));
   for (const c of piece.cords || []) if (within((c.a[0] + c.b[0]) / 2, (c.a[1] + c.b[1]) / 2, hull)) { c.a = tf(c.a[0], c.a[1]).map(round); c.b = tf(c.b[0], c.b[1]).map(round); }
   piece.pts = out;
+  if (back) {
+    const a = -th * back, [hx, hy] = hinge ? [hinge.x, hinge.y] : [0, 0], cs = Math.cos(a), sn = Math.sin(a);
+    const un = hinge ? (x, y) => [hx + (x - hx) * cs - (y - hy) * sn, hy + (x - hx) * sn + (y - hy) * cs] : (x, y) => [x - nx * amount * back, y - ny * amount * back];
+    for (const r of rings(piece)) for (const v of r) { [v.x, v.y] = un(v.x, v.y).map(round); if (v.c) for (let k = 0; k < v.c.length; k += 2) [v.c[k], v.c[k + 1]] = un(v.c[k], v.c[k + 1]).map(round); }
+    for (const c of piece.cords || []) { c.a = un(c.a[0], c.a[1]).map(round); c.b = un(c.b[0], c.b[1]).map(round); }
+  }
   return null;
 }
 
