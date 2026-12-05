@@ -90,6 +90,7 @@ and blending, flow through, cut and spread, pivot.
 | Moving dart value (pivot) | Tap a dart point, **Move dart value**, tap the outline where it should open. |
 | Increasing or decreasing volume, evenly | **Cut and spread**, mark the slash line, choose *Evenly along the line*. |
 | Increasing or decreasing volume around a point | **Cut and spread**, choose *Around the first / second point*. The larger part keeps its place; a slash down the middle (a sleeve) opens equally to both sides. |
+| Flare with a smooth edge (a flared sleeve, a flared skirt) | **Cut and spread** with *Slashes* set to 3 or more: parallel slashes, evenly spaced across the piece, share the amount. |
 | Truing a dart | Tap a dart point; when its arms differ, **True dart**. |
 | Truing a seam (walking) | Shape tool, tap a sewn edge: its length, the length it is sewn to and the difference are shown, and follow as you reshape. The Sew tool shows the same for a tapped seam. |
 | Blending, flow through | Tap a corner point, **Blend**. |

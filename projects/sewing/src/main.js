@@ -6,7 +6,7 @@ import { PIECE_COLORS, SEAM_COLORS, STARTERS, bounds, cutSeams, edgeAt, edgeById
 import { importSvg, scalePieces } from './svgimport.js';
 import { DESIGN_OPTIONS, designName, draftDesign, sketch, thumb, validDesign } from './design.js';
 import { patternPdf } from './printpdf.js';
-import { blendCorner, cutPiece, dartInfo, dartStart, gluePieces, nearestOnRing, pivotDart, cornerAt, keepLengths, reflected, setDart, spreadPiece, syncFold, syncTwin, trueDart } from './surgery.js';
+import { blendCorner, cutPiece, dartInfo, dartStart, gluePieces, nearestOnRing, pivotDart, cornerAt, keepLengths, reflected, setDart, spreadMany, syncFold, syncTwin, trueDart } from './surgery.js';
 import { autosave, store } from './store.js';
 import { reportError } from './telemetry.js';
 import { createView2D } from './view2d.js';
@@ -515,12 +515,14 @@ async function spreadDialog(p, q) {
      <p>The piece is slashed along the line, one side moves, and the outline is blended across the gap.</p>
      <label class="field"><span>Volume</span><select name="dir"><option value="1">Increase (spread)</option><option value="-1">Decrease (overlap)</option></select></label>
      <label class="field"><span>Where</span><select name="how"><option value="even">Evenly along the line</option><option value="start">Around the first point (opens at the second)</option><option value="end">Around the second point (opens at the first)</option></select></label>
-     <label class="field"><span>Amount</span><span class="num"><input name="v" type="number" inputmode="decimal" step="any" min="0.1" required value="${f > 1 ? 1 : 3}"><i>${u}</i></span></label>
+     <label class="field"><span>Amount in all</span><span class="num"><input name="v" type="number" inputmode="decimal" step="any" min="0.1" required value="${f > 1 ? 1 : 3}"><i>${u}</i></span></label>
+     <label class="field"><span>Slashes</span><span class="num"><input name="n" type="number" inputmode="numeric" step="1" min="1" max="12" required value="1"></span></label>
+     <p>Several slashes are spaced evenly across the piece, parallel to the line you marked, and share the amount between them. This keeps a curved edge smooth.</p>
      <div class="row end"><button class="btn" data-cancel>Cancel</button><button class="btn primary">Spread</button></div>`,
-    m => ({ how: m.querySelector('[name=how]').value, amount: val(m.querySelector('[name=v]')) * f * +m.querySelector('[name=dir]').value }));
+    m => ({ how: m.querySelector('[name=how]').value, n: Math.max(1, Math.min(12, Math.round(val(m.querySelector('[name=n]'))) || 1)), amount: val(m.querySelector('[name=v]')) * f * +m.querySelector('[name=dir]').value }));
   app.cutPts = []; app.mode = null;
   if (!res || !piece || !(Math.abs(res.amount) > 0)) return render();
-  const why = spreadPiece(piece, p, q, res.how, res.amount);
+  const why = spreadMany(piece, p, q, res.how, res.amount, res.n);
   if (why) { toast(why); return render(); }
   app.sel.pt = app.sel.seg = null; pruneSeams(); app.commit();
   toast(res.amount > 0 ? 'Volume increased. Check that the blended edge flows through.' : 'Volume decreased. Check that the blended edge flows through.');

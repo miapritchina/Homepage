@@ -314,7 +314,7 @@ export function trueDart(ring, first) {
  * the other: volume around a point). A negative amount overlaps instead, taking volume out.
  * Edges keep their seams. Returns a reason string if it cannot be done.
  */
-export function spreadPiece(piece, p, q, how, amount) {
+export function spreadPiece(piece, p, q, how, amount, follow = [], mid = null) {
   const P = [p[0] - piece.pos.x, p[1] - piece.pos.y], Q = [q[0] - piece.pos.x, q[1] - piece.pos.y];
   const hits = crossings(piece.pts, P, Q);
   if (hits.length !== 2) return hits.length < 2 ? 'The slash line has to go right across the piece.' : 'Draw the slash line so it crosses the outline only twice.';
@@ -343,7 +343,9 @@ export function spreadPiece(piece, p, q, how, amount) {
   const hull = flat([X2, ...go, X1]);
   // Which part keeps its place: the larger one. A slash down the middle (a sleeve) opens equally to both sides, so the piece stays centred.
   const size = poly => Math.abs(poly.reduce((t, a, i) => { const b = poly[(i + 1) % poly.length]; return t + a[0] * b[1] - b[0] * a[1]; }, 0)) / 2;
-  const aGo = size(hull), aStay = size(flat(stay)), back = piece.fold ? 0 : Math.min(aGo, aStay) > 0.6 * Math.max(aGo, aStay) ? 0.5 : aGo > aStay ? 1 : 0;
+  const aGo = size(hull), aStay = size(flat(stay)), off = mid && (mid[0][0] - X1.x) * nx0 + (mid[0][1] - X1.y) * ny0;
+  // one of several slashes: the part holding the middle of the piece stays
+  const back = piece.fold ? 0 : mid ? (Math.abs(off) < 0.5 ? 0.5 : Math.sign(off) === side ? 1 : 0) : Math.min(aGo, aStay) > 0.6 * Math.max(aGo, aStay) ? 0.5 : aGo > aStay ? 1 : 0;
   const move = v => { const o = { ...v }; [o.x, o.y] = tf(v.x, v.y).map(round); if (v.c) { o.c = []; for (let k = 0; k < v.c.length; k += 2) o.c.push(...tf(v.c[k], v.c[k + 1]).map(round)); } return o; };
   const moved = go.map(move), mk = v => { const o = move(v); o.id = piece.nextPt++; o.smooth = true; delete o.en; delete o.g; delete o.pl; delete o.dart; return o; };
   const out = [...stay];
@@ -355,11 +357,44 @@ export function spreadPiece(piece, p, q, how, amount) {
   for (const c of piece.cuts || []) if (within(c[0].x, c[0].y, hull)) c.splice(0, c.length, ...c.map(move));
   for (const c of piece.cords || []) if (within((c.a[0] + c.b[0]) / 2, (c.a[1] + c.b[1]) / 2, hull)) { c.a = tf(c.a[0], c.a[1]).map(round); c.b = tf(c.b[0], c.b[1]).map(round); }
   piece.pts = out;
+  // slash lines still to come travel with the part they are on
+  for (const ln of follow) if (within((ln[0][0] + ln[1][0]) / 2, (ln[0][1] + ln[1][1]) / 2, hull)) { ln[0] = tf(...ln[0]); ln[1] = tf(...ln[1]); }
   if (back) {
     const a = -th * back, [hx, hy] = hinge ? [hinge.x, hinge.y] : [0, 0], cs = Math.cos(a), sn = Math.sin(a);
     const un = hinge ? (x, y) => [hx + (x - hx) * cs - (y - hy) * sn, hy + (x - hx) * sn + (y - hy) * cs] : (x, y) => [x - nx * amount * back, y - ny * amount * back];
     for (const r of rings(piece)) for (const v of r) { [v.x, v.y] = un(v.x, v.y).map(round); if (v.c) for (let k = 0; k < v.c.length; k += 2) [v.c[k], v.c[k + 1]] = un(v.c[k], v.c[k + 1]).map(round); }
     for (const c of piece.cords || []) { c.a = un(c.a[0], c.a[1]).map(round); c.b = un(c.b[0], c.b[1]).map(round); }
+    for (const ln of follow) { ln[0] = un(...ln[0]); ln[1] = un(...ln[1]); }
+  }
+  return null;
+}
+
+/**
+ * Several slashes at once: `n` lines parallel to p-q, spaced evenly across the piece, each opened by an
+ * equal share of `amount`. The piece is left as it was if any of them cannot be made.
+ */
+export function spreadMany(piece, p, q, how, amount, n) {
+  if (!(n > 1)) return spreadPiece(piece, p, q, how, amount);
+  const P = [p[0] - piece.pos.x, p[1] - piece.pos.y], Q = [q[0] - piece.pos.x, q[1] - piece.pos.y];
+  const L = Math.hypot(Q[0] - P[0], Q[1] - P[1]); if (L < 0.5) return 'The slash line is too short.';
+  const dx = (Q[0] - P[0]) / L, dy = (Q[1] - P[1]) / L, ring = piece.pts, poly = flat(ring);
+  const across = poly.map(v => (v[0] - P[0]) * -dy + (v[1] - P[1]) * dx), along = poly.map(v => (v[0] - P[0]) * dx + (v[1] - P[1]) * dy);
+  const lo = Math.min(...across), hi = Math.max(...across), s0 = Math.min(...along) - 5, s1 = Math.max(...along) + 5;
+  const lines = [];
+  for (let k = 1; k <= n; k++) {
+    const o = lo + (hi - lo) * k / (n + 1), bx = P[0] - dy * o, by = P[1] + dx * o, A = [bx + dx * s0, by + dy * s0], B = [bx + dx * s1, by + dy * s1];
+    const hits = crossings(ring, A, B);
+    if (hits.length !== 2) return 'With this many slashes, one of them would cross the outline more than twice. Use fewer, or turn the slash line.';
+    const at = hits.map(h => curveAt(ring[h.i], ring[(h.i + 1) % ring.length], h.t)).map(c => (c[0] - bx) * dx + (c[1] - by) * dy).sort((a, b) => a - b);
+    if (at[1] - at[0] < 1) return 'With this many slashes, one of them would only clip a corner. Use fewer.';
+    lines.push([[bx + dx * (at[0] - 0.4), by + dy * (at[0] - 0.4)], [bx + dx * (at[1] + 0.4), by + dy * (at[1] + 0.4)]]);
+  }
+  const c = (lo + hi) / 2, mid = [[P[0] - dy * c, P[1] + dx * c], [P[0] - dy * c + dx, P[1] + dx * c + dy]];
+  const keep = JSON.stringify([piece.pts, piece.cuts, piece.cords, piece.nextPt]);
+  while (lines.length) {
+    const [a, b] = lines.shift();
+    const why = spreadPiece(piece, [a[0] + piece.pos.x, a[1] + piece.pos.y], [b[0] + piece.pos.x, b[1] + piece.pos.y], how, amount / n, [...lines, mid], mid);
+    if (why) { const [pts, cuts, cords, nextPt] = JSON.parse(keep); piece.pts = pts; piece.nextPt = nextPt; if (cuts) piece.cuts = cuts; if (cords) piece.cords = cords; return why; }
   }
   return null;
 }
