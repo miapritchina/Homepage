@@ -426,7 +426,8 @@ export function buildBody(mIn, poseKey = 'stand') {
   function wrapper(snapId, vMin, vMax, offset) {
     const sn = snaps.find(s => s.id === snapId) || snaps[0];
     if (sn.kind === 'torso') {
-      const env = envelope(sn.yTop + vMin, sn.yTop + vMax, offset);
+      // a piece that lies wholly below the hips (a flounce on the hem of a dress) still goes round the hips' width, not between the legs
+      const env = envelope(sn.yTop + vMin, Math.max(sn.yTop + vMax, yHip), offset);
       // arc position of the anchor angle
       const s0 = sn.theta / TAU * NT;
       const sA = env.s[Math.floor(s0)] + (env.s[Math.min(NT, Math.floor(s0) + 1)] - env.s[Math.floor(s0)]) * (s0 - Math.floor(s0));
