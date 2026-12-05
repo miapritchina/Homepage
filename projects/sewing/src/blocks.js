@@ -1,0 +1,299 @@
+// Block patterns drafted from body measurements, following Winifred Aldrich,
+// "Metric Pattern Cutting for Women's Wear" (6th edition): the close fitting and easy fitting bodice
+// blocks (pp. 62-64) with waist shaping (p. 77), the one-piece sleeve block (p. 70) and the basic
+// skirt block (p. 24) with its A-line adaptation (p. 34). Point numbers in the comments are the book's.
+//
+// Each draft is worked as a half (centre line at x = 0, y running down) and then mirrored into a
+// whole piece that is cut on the fold.
+
+const r2 = v => Math.round(v * 100) / 100;
+const lerp = (a, b, t) => a + (b - a) * t;
+
+/** The measurements the drafts need. Those the body does not have are taken from the book's size chart (p. 10), which is linear in the bust. */
+export function measures(m) {
+  const bust = m.bust;
+  return {
+    bust, waist: m.waist, hip: m.hip, neck: m.neck || 0.25 * bust + 15,
+    backWidth: m.backWidth || 0.25 * bust + 12.4,
+    chest: m.chest || 0.3 * bust + 6,
+    dart: m.bustDart || Math.max(3, 0.15 * bust - 6.2),
+    wrist: m.wrist || 0.0625 * bust + 10.5,
+    // the body has the shoulder width across the back and its slope, not the length of the shoulder seam
+    shoulder: m.shoulder || Math.hypot(m.shoulderWidth / 2 - (m.neck / 5 - 0.2), m.shoulderSlope) - 0.6,
+    // heights on the body are measured from the neck point; the book measures from the nape, 1.5 cm lower
+    napeToWaist: m.napeToWaist || m.shoulderToBust + m.bustToWaist - 1.5,
+    // the bust point lies 2.5 cm below the armscye line; the chart's depth, in proportion to this back length, is the least it may be
+    armscyeDepth: m.armscyeDepth || Math.max(m.shoulderToBust - 2.5 - 2, (0.1 * bust + 12.2) * (m.shoulderToBust + m.bustToWaist - 1.5) / 41),
+    bustLevel: m.shoulderToBust,
+    waistToHip: m.waistToHip, waistToKnee: m.waistToKnee, sleeveLength: m.armLength,
+  };
+}
+
+// ---------- small geometry ----------
+const rot = (p, o, a) => { const c = Math.cos(a), s = Math.sin(a), x = p[0] - o[0], y = p[1] - o[1]; return [o[0] + x * c - y * s, o[1] + x * s + y * c]; };
+const quadAt = (a, c, b, t) => [(1 - t) ** 2 * a[0] + 2 * t * (1 - t) * c[0] + t * t * b[0], (1 - t) ** 2 * a[1] + 2 * t * (1 - t) * c[1] + t * t * b[1]];
+/** where two lines meet: through p along d, and through q along e */
+function meet(p, d, q, e) { const k = d[0] * e[1] - d[1] * e[0]; if (Math.abs(k) < 1e-9) return [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]; const t = ((q[0] - p[0]) * e[1] - (q[1] - p[1]) * e[0]) / k; return [p[0] + d[0] * t, p[1] + d[1] * t]; }
+/** a run of quadratic curves as a polyline: [[a, c, b], ...] */
+function sample(curves, n = 24) { const out = [curves[0][0]]; for (const [a, c, b] of curves) for (let i = 1; i <= n; i++) out.push(quadAt(a, c, b, i / n)); return out; }
+const polyLen = p => { let L = 0; for (let i = 1; i < p.length; i++) L += Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]); return L; };
+/** length of a polyline from its start to where it first reaches height y (going up, y falling) or the whole of it */
+function lenBelow(poly, y) { let L = 0; for (let i = 1; i < poly.length; i++) { const a = poly[i - 1], b = poly[i]; if ((a[1] - y) * (b[1] - y) <= 0 && a[1] !== b[1]) { const t = (a[1] - y) / (a[1] - b[1]); return L + Math.hypot(b[0] - a[0], b[1] - a[1]) * t; } L += Math.hypot(b[0] - a[0], b[1] - a[1]); } return L; }
+
+/**
+ * A half outline, from the centre at the top round to the centre at the bottom, made into a whole
+ * symmetric ring. Each point: { x, y, k?: key, smooth?, dart?, and, for the line that leaves it, c?, en?, hd?, g? }.
+ * Returns { pts, ids } where ids[key + 'R' | 'L'] is the point's id (an edge is named by the point it starts at).
+ */
+export function whole(half) {
+  const n = half.length - 1, hard = i => i >= 0 && i <= n && !half[i].smooth && !half[i].dart;
+  const mc = c => (c.length === 2 ? [-c[0], c[1]] : [-c[2], c[3], -c[0], c[1]]);
+  const EDGE = ['en', 'hd', 'g'], ring = [], keys = [];
+  // the corner (or the top centre point) at which the edge through point j - 1 -> j starts
+  const startOf = j => { let i = j - 1; while (i > 0 && !hard(i)) i--; return i; };
+  half.forEach((p, i) => {
+    const q = { x: p.x, y: p.y }; if (p.smooth) q.smooth = true; if (p.dart) q.dart = p.dart; if (p.c && i < n) q.c = p.c.slice();
+    if (hard(i)) for (const a of EDGE) if (p[a] !== undefined) q[a] = p[a];
+    ring.push(q); keys.push(p.k && hard(i) ? p.k + 'R' : null);
+  });
+  for (let j = n; j >= 1; j--) {
+    // the mirror image of point j (the bottom centre point is its own), which the mirrored line to point j - 1 leaves
+    const p = half[j], prev = half[j - 1], q = j === n ? ring[n] : { x: -p.x, y: p.y };
+    if (j < n) { if (p.smooth) q.smooth = true; if (p.dart) q.dart = 4 - p.dart; ring.push(q); keys.push(null); }
+    if (prev.c) q.c = mc(prev.c);
+    if (hard(j)) { const st = half[startOf(j)]; for (const a of EDGE) if (st[a] !== undefined) q[a] = st[a]; if (st.k) keys[j === n ? n : ring.length - 1] = st.k + 'L'; }
+  }
+  const ids = {}, pts = ring.map((q, i) => { q.id = i + 1; q.x = r2(q.x); q.y = r2(q.y); if (q.c) q.c = q.c.map(r2); if (keys[i]) ids[keys[i]] = i + 1; return q; });
+  return { pts, ids };
+}
+
+// ---------- bodice (pp. 62-64, 77, 79, 84) ----------
+
+const NECK_WIDE = { round: 0, scoop: 4, v: 1.5, square: 3, boat: 8, sweetheart: 4 };
+const NECK_DEEP = { round: 0, scoop: 9, v: 11, square: 6.5, boat: -3.5, sweetheart: 8.5 };
+
+/**
+ * Front and back bodice. opt: { easy, neck, length: 'crop' | 'waist' | 'hip' | 'tunic' | 'dress' }.
+ * Returns { front: { pts, ids, cuts }, back: {...}, armhole: { fu, fl, bu, bl, H } } for the sleeve draft.
+ */
+export function bodice(m0, opt = {}) {
+  const m = measures(m0), easy = !!opt.easy, neckKind = opt.neck || 'round', length = opt.length || 'waist';
+  const y1 = 1.5, y2 = y1 + m.armscyeDepth + (easy ? 2.5 : 0.5), y5 = y1 + m.napeToWaist, y7 = y5 + m.waistToHip;
+  const y10 = y1 + m.armscyeDepth / 5 - (easy ? 1 : 0.7);
+  const half = m.bust / 2 + (easy ? 7 : 5);                               // 2-3
+  const dart = easy ? m.dart / 2 : m.dart;
+  // back, from the centre back (x = 0)
+  const nb = m.neck / 5 - 0.2;                                            // 0-9
+  // 9-11 is the shoulder plus a 1 cm dart; here the dart is left out and its 1 cm taken off at the armscye end (as on p. 135)
+  const full = m.shoulder + 1, bdx = Math.sqrt(Math.max(1, full * full - y10 * y10)), bsx = bdx / full, bsy = y10 / full;
+  const b11 = [nb + bsx * (m.shoulder + (easy ? 1 : 0)), bsy * (m.shoulder + (easy ? 1 : 0))];
+  const x14 = m.backWidth / 2 + (easy ? 1 : 0.5), b16 = [x14, (y2 + y10) / 2];
+  // front, from the centre front (x = 0)
+  const nf = m.neck / 5 - 0.7, y21 = m.neck / 5 - 0.2;                    // 4-20, 4-21
+  const x22 = m.chest / 2 + (easy ? 1 : 0) + dart / 2;                    // 3-22
+  const bp = [x22 / 2, Math.max(y2 + (easy ? 0 : 2.5), Math.min(y2 + 4, m.bustLevel || 0))];           // 26
+  const f27 = [nf + dart, 0], y30 = y10 + 1.5, fsh = m.shoulder + (easy ? 0.5 : 0);
+  const f30 = [f27[0] + Math.sqrt(Math.max(1, fsh * fsh - y30 * y30)), y30];
+  const f31 = [x22, easy ? y2 - ((y2 - y21) / 2 - 2) : y2 - (y2 - y21) / 3];
+  // the side seam is midway between the back and the front armscye lines (32)
+  const sideB = (x14 + (half - x22)) / 2, sideF = half - sideB;
+  const kb = 2.5 / Math.SQRT2, kf = (easy ? 2.25 : 2) / Math.SQRT2;
+  const Db = [x14 + kb, y2 - kb], Df = [x22 + kf, y2 - kf];
+  // armscye curves, each from the underarm up to the shoulder
+  const backArm = [[[sideB, y2], meet([sideB, y2], [1, 0], Db, [1, 1]), Db], [Db, meet(Db, [1, 1], b16, [0, 1]), b16], [b16, [x14, lerp(b16[1], b11[1], 0.55)], b11]];
+  const frontArm = [[[sideF, y2], meet([sideF, y2], [1, 0], Df, [1, 1]), Df], [Df, meet(Df, [1, 1], f31, [0, 1]), f31], [f31, [x22, lerp(f31[1], f30[1], 0.6)], f30]];
+  // the sleeve block needs the armscye lengths below and above its balance points
+  const H = (polyLen(sample(backArm)) + polyLen(sample(frontArm))) / 3 - 0.5;
+  const fl = lenBelow(sample(frontArm), y2 - H / 4), fu = polyLen(sample(frontArm)) - fl, bl = lenBelow(sample(backArm), y2 - H / 2), bu = polyLen(sample(backArm)) - bl;
+
+  // waist shaping (p. 77): 12 cm on the half block for the book's figure, shared out in proportion for any other
+  const need = Math.max(0, half - (m.waist / 2 + 3)), f = easy ? 0 : Math.min(1.25, need / 12);
+  const wDartB = 3.5 * f, wDartF = 4.5 * f, inB = 1.5 * f, inF = 2.5 * f;
+  // the hip line must hold half the hip plus 2.5 cm
+  const hipAdd = Math.max(0, (m.hip / 2 + 2.5 - half) / 2);
+  const hemY = { crop: y5 - 8, waist: y5, hip: y7, tunic: y7 + 14, dress: y5 + m.waistToKnee - 2 }[length] ?? y5;
+  const flare = length === 'dress' ? 3 : length === 'tunic' ? 1.5 : 0;
+
+  // neckline of the design, on the shoulder line
+  const wide = NECK_WIDE[neckKind] ?? 0;
+  function side(isBack) {
+    const sx = isBack ? sideB : sideF, inn = isBack ? inB : inF, pts = [];
+    const waist = [sx - inn, y5];
+    if (hemY <= y5 + 0.01) {
+      const t = (hemY - y2) / (y5 - y2);
+      pts.push({ x: lerp(sx, waist[0], t), y: hemY, k: 'hem', en: 'hem' });
+    } else {
+      pts.push({ x: waist[0], y: y5, smooth: true });
+      const hipX = sx + hipAdd, t = Math.min(1, (hemY - y5) / (y7 - y5));
+      if (hemY > y7 + 0.01) { pts.push({ x: hipX, y: y7, smooth: true }); pts.push({ x: hipX + flare, y: hemY, k: 'hem', en: 'hem' }); }
+      else pts.push({ x: lerp(waist[0], hipX, t), y: hemY, k: 'hem', en: 'hem' });
+    }
+    return pts;
+  }
+  /** a waist dart on a line x = dx: open at a hem at or above the waist, a diamond below it */
+  function waistDart(dx, w, tipY, lowLen, hemPts, hem, drop) {
+    if (w < 0.6) return null;
+    if (hem <= y5 + 0.01) {
+      const ww = w * Math.max(0, (hem - tipY) / (y5 - tipY)); if (ww < 0.5) return null;
+      return { open: [{ x: dx + ww / 2, y: hem + drop(dx + ww / 2), dart: 1 }, { x: dx, y: tipY, dart: 2 }, { x: dx - ww / 2, y: hem + drop(dx - ww / 2), dart: 3 }] };
+    }
+    const low = Math.min(y5 + lowLen, hem - 3);
+    return { cut: [[dx, tipY], [dx + w / 2, y5], [dx, low], [dx - w / 2, y5]] };
+  }
+
+  // ----- front -----
+  // The bust dart is drafted in the shoulder (20-26-27). It is closed there and opened in the side seam (p. 84).
+  const a = Math.atan2(0 - bp[1], nf - bp[0]) - Math.atan2(f27[1] - bp[1], f27[0] - bp[0]);
+  const R = p => rot(p, bp, a);
+  const shTip = R(f30), dirS = [shTip[0] - nf, shTip[1]], sl = Math.hypot(dirS[0], dirS[1]);
+  const nwF = Math.min(wide, sl - 3), neckPt = [nf + dirS[0] / sl * nwF, dirS[1] / sl * nwF];
+  const ndF = Math.max(neckPt[1] + 2.5, y21 + (NECK_DEEP[neckKind] ?? 0));
+  const N = { en: 'neckline' };
+  const neckF = neckKind === 'v' ? [{ x: 0, y: ndF, ...N }]
+    : neckKind === 'square' ? [{ x: 0, y: ndF, smooth: true, ...N }, { x: neckPt[0] - 0.6, y: ndF, ...N }]
+    : neckKind === 'sweetheart' ? [{ x: 0, y: ndF, c: [neckPt[0] * 0.45, lerp(neckPt[1], ndF, 0.2)], ...N }, { x: neckPt[0] * 0.9, y: lerp(neckPt[1], ndF, 0.68), smooth: true, ...N }]
+    : neckKind === 'scoop' ? [{ x: 0, y: ndF, smooth: true, c: [neckPt[0] * 0.8, ndF, neckPt[0], lerp(neckPt[1], ndF, 0.5)], ...N }]
+    : [{ x: 0, y: ndF, smooth: true, c: [neckPt[0] * (neckKind === 'boat' ? 0.5 : 0.92), ndF], ...N }];
+  const rc = cv => cv.map(([p0, c, p1]) => [R(p0), R(c), R(p1)]);
+  const fa = rc(frontArm);                                                 // underarm -> shoulder, rotated
+  const under = fa[0][0];
+  // slash from the side seam, 5 cm below the underarm, to the bust point
+  const sdx = (sideF - inF) - sideF, sdy = y5 - y2, sL = Math.hypot(sdx, sdy), S = [sideF + sdx / sL * 5, y2 + sdy / sL * 5], S2 = R(S);
+  const mid = [(S[0] + S2[0]) / 2, (S[1] + S2[1]) / 2], back2 = Math.hypot(mid[0] - bp[0], mid[1] - bp[1]), tip = [bp[0] + (mid[0] - bp[0]) / back2 * 2, bp[1] + (mid[1] - bp[1]) / back2 * 2];
+  const dropF = x => (1 - x / Math.max(1, sideF)) * (hemY <= y5 + 0.01 ? 1 : 0);   // separate bodices: 1 cm lower at the centre front
+  const sidePtsF = side(false), hemF = sidePtsF[sidePtsF.length - 1];
+  const wdF = waistDart(bp[0], wDartF, bp[1] + 2, 11, sidePtsF, hemY, dropF);
+  const front = [
+    ...neckF,
+    { x: neckPt[0], y: neckPt[1], k: 'sh', en: 'shoulder' },
+    { x: shTip[0], y: shTip[1], k: 'arm', en: 'armhole', c: fa[2][1] },
+    { x: fa[2][0][0], y: fa[2][0][1], smooth: true, c: fa[1][1] },
+    { x: fa[1][0][0], y: fa[1][0][1], smooth: true, c: fa[0][1] },
+    { x: under[0], y: under[1], k: 'side', en: 'side seam' },
+    ...(dart > 1 ? [{ x: S2[0], y: S2[1], dart: 1 }, { x: tip[0], y: tip[1], dart: 2 }, { x: S[0], y: S[1], dart: 3 }] : []),
+    ...sidePtsF.map(p => ({ ...p })),
+    ...(wdF?.open || []),
+    { x: 0, y: hemY + dropF(0), smooth: true },
+  ];
+  // the curve controls above run shoulder -> underarm, so each belongs to the point it leaves
+
+  // ----- back -----
+  const dirB = [b11[0] - nb, b11[1]], slB = Math.hypot(dirB[0], dirB[1]), nwB = Math.min(wide, slB - 3), neckB = [nb + dirB[0] / slB * nwB, dirB[1] / slB * nwB];
+  const ndB = Math.max(neckB[1] + 1, y1 + (neckKind === 'boat' ? 0.5 : neckKind === 'scoop' ? 2 : 0));
+  const sidePtsB = side(true);
+  const wdB = waistDart(x14 / 2, wDartB, y2 + 1, 13, sidePtsB, hemY, () => 0);
+  const back = [
+    { x: 0, y: ndB, smooth: true, c: [neckB[0] * 0.75, ndB], en: 'neckline' },
+    { x: neckB[0], y: neckB[1], k: 'sh', en: 'shoulder' },
+    { x: b11[0], y: b11[1], k: 'arm', en: 'armhole', c: backArm[2][1] },
+    { x: b16[0], y: b16[1], smooth: true, c: backArm[1][1] },
+    { x: Db[0], y: Db[1], smooth: true, c: backArm[0][1] },
+    { x: sideB, y: y2, k: 'side', en: 'side seam' },
+    ...sidePtsB.map(p => ({ ...p })),
+    ...(wdB?.open || []),
+    { x: 0, y: hemY, smooth: true },
+  ];
+  const finish = (halfPts, wd) => {
+    const w = whole(halfPts); let next = w.pts.length + 1;
+    const cuts = wd?.cut ? [1, -1].map(s => (s > 0 ? wd.cut : wd.cut.map(p => [-p[0], p[1]]).reverse()).map(p => ({ id: next++, x: r2(p[0]), y: r2(p[1]) }))) : null;
+    // a point on the centre line that the neckline or hem only passes through keeps the edge in one piece
+    return { pts: w.pts, ids: w.ids, cuts, nextPt: next };
+  };
+  return { front: finish(front, wdF), back: finish(back, wdB), armhole: { fu, fl, bu, bl, H }, m };
+}
+
+// ---------- one-piece sleeve (p. 70) ----------
+
+/**
+ * arm: the armscye lengths from bodice(). opt: { below: length below the sleeve head (cm), full: true for the block's own length,
+ * widen: factor at the hem, head: extra cm of sleeve head height, spread: factor on the width of the head }.
+ * Returns { pts, ids } with edges cap back (ids.capB), underarm back (ids.underB), hem (ids.hem), underarm front (ids.underF), cap front (ids.capF).
+ * The front of the sleeve is at +x when left is false.
+ */
+export function sleeve(m0, arm, opt = {}) {
+  const m = measures(m0), H0 = arm.H, H = H0 + (opt.head || 0), sp = opt.spread || 1, s = opt.left ? -1 : 1;
+  const root = (d, h) => Math.sqrt(Math.max(0.25, d * d - h * h));
+  // 5-7: front upper armscye + 1; 7-9: back upper + 1; 5-11: front lower - 0.3; 9-12: back lower - 0.3
+  const x5 = root(arm.fu + 1, 0.75 * H0) * sp, x11 = x5 + root(arm.fl - 0.3, 0.25 * H0) * sp;
+  const x9 = root(arm.bu + 1, 0.5 * H0) * sp, x12 = x9 + root(arm.bl - 0.3, 0.5 * H0) * sp;
+  const P7 = [0, 0], P5 = [s * x5, 0.75 * H], P11 = [s * x11, H], P9 = [-s * x9, 0.5 * H], P12 = [-s * x12, H];
+  /** control of a quadratic from a to b that bows by `rise` (cm) at the fraction t along it, to the left of a -> b when positive */
+  const bow = (a2, b2, rise, t = 0.5) => { const dx = b2[0] - a2[0], dy = b2[1] - a2[1], L = Math.hypot(dx, dy) || 1, k = rise / (2 * t * (1 - t)); return [lerp(a2[0], b2[0], t) - dy / L * k, lerp(a2[1], b2[1], t) + dx / L * k]; };
+  const up = (a2, b2, rise, t) => { const c = bow(a2, b2, rise, t), d = bow(a2, b2, -rise, t); return c[1] < d[1] ? c : d; };      // bows upward (raise)
+  const down = (a2, b2, rise, t) => { const c = bow(a2, b2, rise, t), d = bow(a2, b2, -rise, t); return c[1] > d[1] ? c : d; };  // bows downward (hollow)
+  const full = Math.max(H + 12, m.sleeveLength), below = opt.full ? full - H : Math.min(full - H, opt.below ?? full - H), len = H + below, t = below / (full - H);
+  // the wrist is the underarm width squared down and narrowed 4 cm (the book says 3 to 5)
+  const narrow = (opt.narrow ?? 4) * t, wf = (x11 - narrow / 2) * (opt.widen || 1), wb = (x12 - narrow / 2) * (opt.widen || 1);
+  const pts = [
+    { x: P7[0], y: P7[1], k: 'capB', en: 'cap', c: up(P7, P9, 1) },
+    { x: P9[0], y: P9[1], smooth: true, c: down(P9, P12, 0.75) },
+    { x: P12[0], y: P12[1], k: 'underB', en: 'underarm' },
+    { x: -s * wb, y: len, k: 'hem', en: 'cuff', ...(opt.g ? { g: opt.g } : {}) },
+    { x: s * wf, y: len, k: 'underF', en: 'underarm' },
+    { x: P11[0], y: P11[1], k: 'capF', en: 'cap', c: down(P11, P5, 1) },
+    { x: P5[0], y: P5[1], smooth: true, c: up(P5, P7, 2, 2 / 3) },
+  ];
+  const ids = {}, out = pts.map((p, i) => { const { k, ...q } = p; if (k) ids[k] = i + 1; q.id = i + 1; q.x = r2(q.x); q.y = r2(q.y); if (q.c) q.c = q.c.map(r2); return q; });
+  return { pts: out, ids, natural: (x11 + x12 - narrow) / (wf + wb) };
+}
+
+// ---------- skirt (pp. 24, 26, 34) ----------
+
+/** kind: 'straight' | 'aline'; len: skirt length. Returns { front, back } each { pts, ids } with edges waist, side seams, hem. */
+export function skirt(m0, kind, len) {
+  const m = measures(m0), hd = m.waistToHip;
+  function panel(isBack) {
+    const hipW = m.hip / 4 + (isBack ? 1.5 : 0);                        // 5-7; the front is what is left of half the hip plus 1.5
+    // 1-9 quarter waist plus 4 (two 2 cm darts); 2-15 quarter waist plus 2.5 (one dart). A straighter figure gets smaller darts.
+    const book = isBack ? [[1 / 3, 2, 14], [2 / 3, 2, 13]] : [[2 / 3, 2.5, 12]];
+    // (the book's waist has no ease at all; 0.5 cm a quarter is added here so the cloth, which has thickness, can close)
+    const k = Math.max(0, Math.min(1, (hipW - m.waist / 4 - 1.5) / book.reduce((t, d) => t + d[1], 0)));
+    const total = book.reduce((t, d) => t + d[1], 0) * k;
+    let W = [m.waist / 4 + 0.5 + total, -1.25];                                 // 9-10, 15-16: 1.25 cm up at the side
+    const wl = Math.hypot(W[0], W[1]), ux = W[0] / wl, uy = W[1] / wl;
+    // a dart of width w and length L whose middle is at `at` along the waist line, squared down from that line
+    const dartAt = (at, w, L) => ({ a: [ux * (wl * at - w / 2), uy * (wl * at - w / 2)], b: [ux * (wl * at + w / 2), uy * (wl * at + w / 2)], tip: [ux * wl * at - uy * L, uy * wl * at + ux * L], w });
+    let darts = book.map(([at, w, L]) => dartAt(at, w * k, L)).filter(d => d.w > 0.5), hip = [hipW, hd], hem = [hipW, len];
+    const through = [];                                                   // waist points left where a dart was closed
+    let slashX = 0;
+    if (kind === 'aline') {
+      // p. 34. Front: the dart becomes two, at the thirds of the waist, and both are closed. Back: the two darts are
+      // halved and closed, and the halves left over make one dart midway between them. Closing a dart swings all that is
+      // outside it round the dart point and opens the hem. Then 2.5 cm of flare is added at the side seam.
+      const closing = isBack ? book.map(([at, w, L]) => dartAt(at, w * k / 2, L)) : [1 / 3, 2 / 3].map(at => dartAt(at, total / 2, 12));
+      const keepW = isBack ? total / 2 : 0;
+      // the halves that stay in the back waist are taken out of its length here and put back as the new dart below
+      if (keepW) { W = [W[0] - ux * keepW, W[1] - uy * keepW]; closing[1].a = [closing[1].a[0] - ux * keepW / 2, closing[1].a[1] - uy * keepW / 2]; closing[1].b = [closing[1].b[0] - ux * keepW / 2, closing[1].b[1] - uy * keepW / 2]; closing[1].tip = [closing[1].tip[0] - ux * keepW / 2, closing[1].tip[1] - uy * keepW / 2]; }
+      for (let i = 0; i < closing.length; i++) {
+        const d = closing[i], ang = Math.atan2(d.a[1] - d.tip[1], d.a[0] - d.tip[0]) - Math.atan2(d.b[1] - d.tip[1], d.b[0] - d.tip[0]), R = q => rot(q, d.tip, ang);
+        W = R(W); hip = R(hip); hem = R(hem);
+        for (let j = i + 1; j < closing.length; j++) for (const key of ['a', 'b', 'tip']) closing[j][key] = R(closing[j][key]);
+        through.push(d.a.slice()); slashX = Math.max(slashX, d.tip[0]);
+      }
+      hem = [hem[0] + 2.5, hem[1]];
+      darts = [];
+      if (keepW > 0.5 && through.length > 1) {
+        const A = through[0], B = through[1], vx = B[0] - A[0], vy = B[1] - A[1], l = Math.hypot(vx, vy) || 1, c = [(A[0] + B[0]) / 2, (A[1] + B[1]) / 2];
+        // open the waist by the dart's width at its place: everything outside it moves out along the waist
+        const sh = q => [q[0] + vx / l * keepW, q[1] + vy / l * keepW];
+        through[1] = sh(through[1]); W = sh(W); hip = sh(hip); hem = sh(hem);
+        darts = [{ a: c, b: sh(c), tip: [c[0] + vx / l * keepW / 2 - vy / l * 13.5, c[1] + vy / l * keepW / 2 + vx / l * 13.5], w: keepW }];
+      }
+    }
+    // half outline: centre waist, along the waist to the side, down the side seam, the hem back to the centre
+    const items = [...through.map(q => ({ x: q[0], pts: [{ x: q[0], y: q[1], smooth: true }] })), ...darts.map(d => ({ x: d.a[0], pts: [{ x: d.a[0], y: d.a[1], dart: 1 }, { x: d.tip[0], y: d.tip[1], dart: 2 }, { x: d.b[0], y: d.b[1], dart: 3 }] }))].sort((p, q) => p.x - q.x);
+    const sdx = hip[0] - W[0], sdy = hip[1] - W[1], sLen = Math.hypot(sdx, sdy) || 1;
+    const pts = [
+      { x: 0, y: 0, smooth: true, k: 'waist', en: 'waist', hd: 1 },
+      ...items.flatMap(it => it.pts),
+      // the side seam curves outwards 0.5 cm between the waist and the hip
+      { x: W[0], y: W[1], k: 'side', en: 'side seam', c: [(W[0] + hip[0]) / 2 + sdy / sLen, (W[1] + hip[1]) / 2 - sdx / sLen] },
+      { x: hip[0], y: hip[1], smooth: true },
+      { x: hem[0], y: hem[1], k: 'hem', en: 'hem' },
+      ...(slashX > 0 ? [{ x: slashX, y: len, smooth: true }] : []),
+      { x: 0, y: len, smooth: true },
+    ];
+    return whole(pts);
+  }
+  return { front: panel(false), back: panel(true) };
+}

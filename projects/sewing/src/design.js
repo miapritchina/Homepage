@@ -1,6 +1,7 @@
 // The design sketchbook: pick a top and a skirt from prebuilt elements, see them as a flat sketch,
 // and draft the pattern pieces for the current body. Nothing here guesses: every option is a fixed recipe.
-import { PIECE_COLORS, SEAM_COLORS, edges, tidy, uid } from './pattern.js';
+import { PIECE_COLORS, SEAM_COLORS, cutSeams, tidy, uid } from './pattern.js';
+import { bodice, skirt as skirtBlock, sleeve as sleeveBlock } from './blocks.js';
 
 export const DESIGN_OPTIONS = [
   { key: 'top', label: 'Top', options: [['none', 'No top'], ['fitted', 'Fitted'], ['relaxed', 'Relaxed']] },
@@ -132,56 +133,21 @@ function piece(name, color, pts, extra = {}) {
 }
 const place = snap => ({ snap, du: 0, dv: 0, rot: 0, offset: 3 });
 
-function draftBodice(d, m, back) {
-  const relaxed = d.top === 'relaxed', ease = relaxed ? 12 : 6;
-  const q = (m.bust + ease) / 4, wq = relaxed ? q : (m.waist + 6) / 4, hq = Math.max((m.hip + ease) / 4, relaxed ? q : 0);
-  const sw = m.shoulderWidth / 2, sl = m.shoulderSlope + 0.5, ah = m.shoulderToBust * 0.95 + (relaxed ? 3.5 : 2);
-  const len = m.shoulderToBust + m.bustToWaist + (back ? 0 : 1.5), scoop = back ? 1.5 : 3;
-  const base = m.neck / 6, wide = { round: 1, scoop: 4, v: 1.5, square: 3, boat: 8, sweetheart: 4 }[d.neck];
-  const nw = Math.min(base + wide, sw - 3);
-  const nd = back ? (d.neck === 'boat' ? 2 : 2.5) : { round: base + 2.5, scoop: base + 9, v: base + 11, square: base + 6.5, boat: 3, sweetheart: base + 8.5 }[d.neck];
-  const kind = back ? 'round' : d.neck, N = { en: 'neckline' };
-  const neck = kind === 'v' ? [{ x: -nw, y: 0, ...N }, { x: 0, y: nd, ...N }]
-    : kind === 'square' ? [{ x: -nw, y: 0, ...N }, { x: -nw + 0.6, y: nd, ...N }, { x: nw - 0.6, y: nd, ...N }]
-    : kind === 'sweetheart' ? [{ x: -nw, y: 0, ...N }, { x: -nw * 0.9, y: nd * 0.68, smooth: true, c: [-nw * 0.45, nd * 0.2] }, { x: 0, y: nd, c: [nw * 0.45, nd * 0.2], ...N }, { x: nw * 0.9, y: nd * 0.68, smooth: true }]
-    : kind === 'scoop' ? [{ x: -nw, y: 0, c: [-nw, nd * 1.33, nw, nd * 1.33], ...N }]
-    : [{ x: -nw, y: 0, c: [0, nd * 2], ...N }];
-  // the side seam: underarm, then down to wherever the top ends
-  const t = 8 / (len - ah), crop = { x: q + (wq - q) * (1 - t), y: len - 8 };
-  const down = d.toplen === 'crop' ? [crop] : d.toplen === 'hip' ? [{ x: wq, y: len, smooth: true }, { x: hq, y: len + m.waistToHip }]
-    : d.toplen === 'tunic' ? [{ x: wq, y: len, smooth: true }, { x: hq, y: len + m.waistToHip, smooth: true }, { x: hq + 1.5, y: len + m.waistToHip + 14 }]
-    : d.toplen === 'dress' ? [{ x: wq, y: len, smooth: true }, { x: hq, y: len + m.waistToHip, smooth: true }, { x: hq + 3, y: len + m.waistToKnee - 2 }] : [{ x: wq, y: len }];
-  const end = down[down.length - 1], mids = down.slice(0, -1);
-  const pts = [
-    ...neck,
-    { k: 'shR', x: nw, y: 0, en: 'shoulder' },
-    { k: 'armR', x: sw, y: sl, c: [sw - scoop, ah - 1], en: 'armhole' },
-    { k: 'sideR', x: q, y: ah, en: 'side seam' },
-    ...mids.map(p => ({ ...p })),
-    { k: 'hem', x: end.x, y: end.y, en: 'hem' },
-    { k: 'sideL', x: -end.x, y: end.y, en: 'side seam' },
-    ...mids.map(p => ({ ...p, x: -p.x })).reverse(),
-    { k: 'armL', x: -q, y: ah, c: [-(sw - scoop), ah - 1], en: 'armhole' },
-    { k: 'shL', x: -sw, y: sl, en: 'shoulder' },
-  ];
-  return piece(back ? 'Back' : 'Front', PIECE_COLORS[back ? 1 : 0], pts, { fold: { ax: 0, side: -1 }, placement: place(back ? 'torso-back' : 'torso-front') });
+// Tops, sleeves and the straight and A-line skirts are Aldrich's blocks (see blocks.js), shaped to the design.
+const made = (name, color, o, extra) => ({ piece: { id: uid('p'), name, color, pos: { x: 0, y: 0 }, placement: null, pts: o.pts, nextPt: o.nextPt || o.pts.length + 1, ...(o.cuts ? { cuts: o.cuts } : {}), ...extra }, ids: o.ids });
+function draftTop(d, m) {
+  const b = bodice(m, { easy: d.top === 'relaxed', neck: d.neck, length: d.toplen });
+  const F = made('Front', PIECE_COLORS[0], b.front, { fold: { ax: 0, side: -1 }, placement: place('torso-front') });
+  const B = made('Back', PIECE_COLORS[1], b.back, { fold: { ax: 0, side: -1 }, placement: place('torso-back') });
+  return { F, B, armhole: b.armhole };
 }
-
 function draftSleeve(d, m, armhole, left) {
-  const arm = m.upperArm || 0.3 * m.bust, k = d.sleeve, puff = k === 'puff', head = k === 'head', bishop = k === 'bishop';
-  const hw0 = (arm + 6) / 2, wr = (0.17 * m.bust + 13) / 2, full = m.armLength * 0.86;
-  const ch = Math.sqrt(Math.max(36, (0.95 * armhole) ** 2 - hw0 * hw0)) + (puff ? 3 : head ? 4.5 : 0);
-  const below = { cap: 1.5, short: 9, elbow: full * 0.6, long: full, puff: 9, flare: full * 0.75, head: 9, flutter: 8, bishop: full - 2 }[k];
-  const hw = hw0 * (puff ? 1.45 : 1), natural = hw0 + (wr - hw0) * (below / full);
-  const hem = puff ? hw : k === 'flare' ? hw0 * 1.5 : k === 'flutter' ? hw0 * 1.7 : bishop ? hw0 * 1.3 : natural, cx = head ? 0.9 : 0.62, len = ch + below, s = left ? 1 : -1;
-  const pts = [
-    { x: 0, y: 0, c: [s * hw * cx, ch * 0.08], en: 'cap' },
-    { x: s * hw, y: ch, en: 'underarm' },
-    { x: s * hem, y: len, en: 'cuff', ...(puff || bishop ? { g: Math.max(0.3, r2((natural + 1.5) / hem)) } : {}) },
-    { x: -s * hem, y: len, en: 'underarm' },
-    { x: -s * hw, y: ch, c: [-s * hw * cx, ch * 0.08], en: 'cap' },
-  ];
-  return piece(left ? 'Left sleeve' : 'Right sleeve', PIECE_COLORS[2], pts, { placement: place(left ? 'arm-left' : 'arm-right') }).piece;
+  const k = d.sleeve, long = Math.max(12, m.armLength - armhole.H);
+  const o = {
+    cap: { below: 1.5 }, short: { below: 9 }, elbow: { below: long * 0.6 }, long: { full: true, narrow: 0 }, flare: { below: long * 0.75, widen: 1.5 },
+    puff: { below: 9, widen: 1.45, spread: 1.3, head: 3, g: 0.72 }, head: { below: 9, spread: 1.15, head: 4.5 }, flutter: { below: 8, widen: 1.7 }, bishop: { below: long - 2, widen: 1.3, g: 0.8 },
+  }[k] || { below: 9 };
+  return made(left ? 'Left sleeve' : 'Right sleeve', PIECE_COLORS[2], sleeveBlock(m, armhole, { ...o, left }), { placement: place(left ? 'arm-left' : 'arm-right') });
 }
 
 /** point and control of the first part of a quadratic curve, cut where it reaches height y */
@@ -195,6 +161,12 @@ function draftSkirt(d, m, back) {
   const ww = (m.waist + 2) / 4, hw = (m.hip + 6) / 4, hd = m.waistToHip, knee = m.waistToKnee;
   const len = { mini: Math.max(hd + 10, knee * 0.6), knee: knee - 2, midi: m.waistToCalf || knee + 13, maxi: m.waistToFloor - 5 }[d.skirtlen];
   let pts; const col = PIECE_COLORS[back ? 6 : 3], snap = back ? 'hips-back' : 'hips-front';
+  if (d.skirt === 'straight' || d.skirt === 'aline') {
+    const o = skirtBlock(m, d.skirt, len)[back ? 'back' : 'front'];
+    const p = made(back ? 'Skirt back' : 'Skirt front', col, o, { fold: { ax: 0, side: -1 }, placement: place(snap) });
+    p.ids = { sideR: o.ids.sideR, sideL: o.ids.sideL };
+    return p;
+  }
   if (d.skirt === 'gathered') {
     // slightly gathered: a rectangle a quarter hip + 15 cm wide for each quarter, the waist 1.5 cm higher at the side
     const W = m.hip / 4 + 15;
@@ -225,18 +197,18 @@ export function draftDesign(d, m) {
   const pieces = [], seams = [];
   const seam = (a, ea, b, eb, ok) => seams.push({ id: uid('s'), a: { p: a.id, e: ea }, b: { p: b.id, e: eb }, rev: null, color: SEAM_COLORS[seams.length % SEAM_COLORS.length], ...(ok ? { ok: true } : {}) });
   if (d.top !== 'none') {
-    const F = draftBodice(d, m, false), B = draftBodice(d, m, true);
+    const { F, B, armhole } = draftTop(d, m);
     pieces.push(F.piece, B.piece);
     seam(F.piece, F.ids.shR, B.piece, B.ids.shL); seam(F.piece, F.ids.shL, B.piece, B.ids.shR);
     seam(F.piece, F.ids.sideR, B.piece, B.ids.sideL); seam(F.piece, F.ids.sideL, B.piece, B.ids.sideR);
     if (d.sleeve !== 'none') {
-      const al = p => edges(p).find(e => e.name === 'armhole').length, ah = (al(F.piece) + al(B.piece)) / 2;
-      const L = draftSleeve(d, m, ah, true), R = draftSleeve(d, m, ah, false), puff = d.sleeve === 'puff' || d.sleeve === 'head';
-      L.twin = { id: R.id, ax: 0 }; R.twin = { id: L.id, ax: 0 };
-      pieces.push(L, R);
-      seam(L, 2, L, 4); seam(R, 2, R, 4);
-      seam(L, 5, F.piece, F.ids.armR, puff); seam(L, 1, B.piece, B.ids.armL, puff);
-      seam(R, 5, F.piece, F.ids.armL, puff); seam(R, 1, B.piece, B.ids.armR, puff);
+      const L = draftSleeve(d, m, armhole, true), R = draftSleeve(d, m, armhole, false), eased = true;
+      L.piece.twin = { id: R.piece.id, ax: 0 }; R.piece.twin = { id: L.piece.id, ax: 0 };
+      pieces.push(L.piece, R.piece);
+      for (const [S, fa, ba] of [[L, F.ids.armR, B.ids.armL], [R, F.ids.armL, B.ids.armR]]) {
+        seam(S.piece, S.ids.underB, S.piece, S.ids.underF);
+        seam(S.piece, S.ids.capF, F.piece, fa, eased); seam(S.piece, S.ids.capB, B.piece, ba, eased);
+      }
     }
   }
   if (d.skirt !== 'none') {
@@ -249,6 +221,8 @@ export function draftDesign(d, m) {
       seam(F.low.piece, F.low.ids.sideR, B.low.piece, B.low.ids.sideL); seam(F.low.piece, F.low.ids.sideL, B.low.piece, B.low.ids.sideR);
     }
   }
+  // waist darts below the waist are diamonds cut out of the piece: sew them closed
+  for (const p of pieces) (p.cuts || []).forEach((_, i) => { for (const c of cutSeams(p, i + 1)) seams.push({ id: uid('s'), ...c, color: SEAM_COLORS[seams.length % SEAM_COLORS.length] }); });
   tidy(pieces);
   const name = designName(d);
   return { id: uid('g'), name: name[0].toUpperCase() + name.slice(1), fabric: 'cotton', pieces, seams };

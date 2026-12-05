@@ -10,6 +10,7 @@
 // A sewing edge runs from one corner to the next; `smooth` points lie inside an edge.
 
 import Delaunator from '../vendor/delaunator.min.js';
+import * as blocks from './blocks.js';
 
 export const SEAM_COLORS = ['#c0392b', '#1f7a8c', '#b7791f', '#6b4fa0', '#2e7d4f', '#c2527a', '#3b5ba9', '#8a5a2b', '#008577', '#a3323f'];
 export const PIECE_COLORS = ['#d9c7a8', '#b9cdd6', '#d8b4a6', '#bfd0b0', '#cbbbd8', '#e0cf9a', '#a9c4c0', '#d6b9c4'];
@@ -356,11 +357,16 @@ function skirt(m) {
   ]);
 }
 
+// The blocks in the + Piece menu are Aldrich's (blocks.js): the close fitting bodice with its bust and waist darts,
+// the one-piece sleeve drafted to that bodice's armscye, and the basic skirt with its waist darts.
+const block = (name, color, o, extra = {}) => ({ id: uid('p'), name, color, pos: { x: 0, y: 0 }, placement: null, pts: o.pts, nextPt: o.nextPt || o.pts.length + 1, ...(o.cuts ? { cuts: o.cuts } : {}), ...extra });
+const onFold = { fold: { ax: 0, side: -1 } };
 export const STARTERS = {
-  'front-bodice': { label: 'Front bodice block', make: m => bodice(m, false) },
-  'back-bodice': { label: 'Back bodice block', make: m => bodice(m, true) },
-  sleeve: { label: 'Sleeve block', make: sleeve },
-  skirt: { label: 'Skirt block', make: skirt },
+  'front-bodice': { label: 'Front bodice block', make: m => block('Front bodice', PIECE_COLORS[0], blocks.bodice(m).front, onFold) },
+  'back-bodice': { label: 'Back bodice block', make: m => block('Back bodice', PIECE_COLORS[1], blocks.bodice(m).back, onFold) },
+  sleeve: { label: 'Sleeve block', make: m => block('Sleeve', PIECE_COLORS[2], blocks.sleeve(m, blocks.bodice(m).armhole, { full: true })) },
+  skirt: { label: 'Skirt front block', make: m => block('Skirt front', PIECE_COLORS[3], blocks.skirt(m, 'straight', m.waistToKnee - 2).front, onFold) },
+  'skirt-back': { label: 'Skirt back block', make: m => block('Skirt back', PIECE_COLORS[6], blocks.skirt(m, 'straight', m.waistToKnee - 2).back, onFold) },
 };
 
 /** Lay pieces out on the table so they do not overlap. */
