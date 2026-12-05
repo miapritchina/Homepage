@@ -4,6 +4,7 @@ import { FIELDS, MIA, POSES, STANDARD, statureOf, withStature } from './body.js'
 import { FABRICS } from './cloth.js';
 import { PIECE_COLORS, SEAM_COLORS, STARTERS, bounds, cutSeams, edgeAt, edgeById, edges, exampleDress, mirrored, onFabric, rings, seamSides, tidy, uid } from './pattern.js';
 import { importSvg, scalePieces } from './svgimport.js';
+import { DESIGN_OPTIONS, designName, draftDesign, sketch, thumb, validDesign } from './design.js';
 import { blendCorner, cutPiece, dartInfo, dartStart, gluePieces, nearestOnRing, pivotDart, cornerAt, keepLengths, reflected, setDart, spreadPiece, syncFold, syncTwin, trueDart } from './surgery.js';
 import { autosave, store } from './store.js';
 import { reportError } from './telemetry.js';
@@ -353,6 +354,7 @@ const ACT_ICONS = {
   'pt-pin': '<path d="M12 21v-7M7.500 14h9M9 14V5.500h6V14M8 5.500h8"/>',
   'pt-ang': '<path d="M4 19.500h16.500M4 19.500 15 5.500M11 19.500a7 7 0 0 0-2.200-5.300"/>',
   'pt-sq': '<path d="M5 4v15.500h15.500M5 13.500h6v6"/>',
+  'seg-hold': '<path d="M3 8c3-2.500 6-2.500 9 0s6 2.500 9 0M3 13c3-2.500 6-2.500 9 0s6 2.500 9 0"/><path d="M12 15.500v5m-2.500-2 2.500 2 2.500-2" transform="rotate(180 12 18)"/>',
   'seg-len': '<path d="M2.500 8.500h19v7h-19z"/><path d="M6.500 8.500v3M10.200 8.500v4M13.900 8.500v3M17.600 8.500v4"/>',
 };
 function bar(el, html) {
@@ -435,7 +437,7 @@ function renderChrome() {
       else {
         hint = ed.pleat ? `Pleated: ${ed.pleat.n} × ${fmt(ed.pleat.w)}, ${fmt(ed.sew)} when sewn.` : ed.gather ? `Drawstring pulls this edge in to ${fmt(ed.length * ed.gather)}.` : 'Drag the edge to move all of it.';
         const wk = walkEdge(piece, ed.id); if (wk.length) hint = (/\d/.test(hint) ? hint + ' ' : '') + wk.map(w => w.text).join(' ');
-        acts = `<b>${esc(ed.name)} · ${fmt(ed.length)}</b><button data-act="pleats" aria-pressed="${!!ed.pleat}">Pleats…</button><button data-act="drawstring" aria-pressed="${!!ed.gather}">Drawstring…</button>${straightSeg ? '<button data-act="seg-len">Length…</button>' : ''}<button data-act="seg-lock" aria-pressed="${!!piece.pts[ed.from]?.lk}">${piece.pts[ed.from]?.lk ? 'Unlock length' : 'Lock length'}</button><button data-act="seg-dir" aria-pressed="${piece.pts[ed.from]?.dr != null}">${piece.pts[ed.from]?.dr != null ? 'Unlock direction' : 'Lock direction'}</button><button data-act="glue-start">Glue to…</button>${straightEdge ? '<button data-act="unfold">Unfold (on the fold)</button>' : ''}${shape}<button data-act="dart-add">Add dart</button>`;
+        acts = `<b>${esc(ed.name)} · ${fmt(ed.length)}</b><button data-act="pleats" aria-pressed="${!!ed.pleat}">Pleats…</button><button data-act="drawstring" aria-pressed="${!!ed.gather}">Drawstring…</button>${straightSeg ? '<button data-act="seg-len">Length…</button>' : ''}<button data-act="seg-lock" aria-pressed="${!!piece.pts[ed.from]?.lk}">${piece.pts[ed.from]?.lk ? 'Unlock length' : 'Lock length'}</button><button data-act="seg-dir" aria-pressed="${piece.pts[ed.from]?.dr != null}">${piece.pts[ed.from]?.dr != null ? 'Unlock direction' : 'Lock direction'}</button><button data-act="seg-hold" aria-pressed="${!!piece.pts[ed.from]?.hd}">${piece.pts[ed.from]?.hd ? 'Release from body' : 'Hold at body'}</button><button data-act="glue-start">Glue to…</button>${straightEdge ? '<button data-act="unfold">Unfold (on the fold)</button>' : ''}${shape}<button data-act="dart-add">Add dart</button>`;
       }
     } else {
       hint = twin ? 'Linked to its mirror image: reshape one and the other follows.' : 'Drag the piece to move it, or an edge or a point to reshape it. Tap an edge for pleats, a drawstring, darts or glue.';
@@ -627,6 +629,11 @@ function act(name, target) {
       const q = piece.pts[ed.from];
       if (q.lk) delete q.lk; else q.lk = Math.round(ed.length * 100) / 100;
       app.commit(); return toast(q.lk ? `Length locked at ${app.fmt(q.lk)}. Moving an end now swings the edge round its other end.` : 'Length unlocked.');
+    }
+    case 'seg-hold': {
+      const ed = edgeAt(piece, 0, app.sel.seg)?.edge; if (!ed) return;
+      const q = piece.pts[ed.from]; if (q.hd) delete q.hd; else q.hd = 1;
+      app.commit(); return toast(q.hd ? 'Held: in the drape this edge stays at the height it is put on, like elastic or a fastened waistband.' : 'Released.');
     }
     case 'seg-dir': {
       const ed = edgeAt(piece, 0, app.sel.seg)?.edge; if (!ed) return;
@@ -960,7 +967,7 @@ function validGarment(g) {
     if (p.cuts !== undefined && !(Array.isArray(p.cuts) && p.cuts.length <= 40 && p.cuts.every(c => Array.isArray(c) && c.length >= 2 && c.length <= 400 && c.every(okPt)))) return false;
     const all = [p.pts, ...(p.cuts || [])].flat();
     if (new Set(all.map(q => q.id)).size !== all.length) return false;
-    for (const q of all) { if (![1, 2, 3].includes(q.dart)) delete q.dart; if (q.pl && Number.isInteger(q.pl.n) && q.pl.n >= 1 && q.pl.n <= 80 && num(q.pl.w) && q.pl.w > 0) q.pl = { n: q.pl.n, w: q.pl.w }; else delete q.pl; if (!(num(q.g) && q.g >= 0.3 && q.g < 1)) delete q.g; if (!(num(q.lk) && q.lk > 0)) delete q.lk; if (!(num(q.dr) && q.dr >= 0 && q.dr < 180)) delete q.dr; if (!(num(q.an) && q.an > 0 && q.an < 360)) delete q.an; if (q.pin) q.pin = 1; else delete q.pin; if (q.en !== undefined) q.en = String(q.en).slice(0, 30); }
+    for (const q of all) { if (![1, 2, 3].includes(q.dart)) delete q.dart; if (q.pl && Number.isInteger(q.pl.n) && q.pl.n >= 1 && q.pl.n <= 80 && num(q.pl.w) && q.pl.w > 0) q.pl = { n: q.pl.n, w: q.pl.w }; else delete q.pl; if (!(num(q.g) && q.g >= 0.3 && q.g < 1)) delete q.g; if (!(num(q.lk) && q.lk > 0)) delete q.lk; if (!(num(q.dr) && q.dr >= 0 && q.dr < 180)) delete q.dr; if (!(num(q.an) && q.an > 0 && q.an < 360)) delete q.an; if (q.pin) q.pin = 1; else delete q.pin; if (q.hd) q.hd = 1; else delete q.hd; if (q.en !== undefined) q.en = String(q.en).slice(0, 30); }
     p.cords = (Array.isArray(p.cords) ? p.cords : []).filter(c => c && [c.a, c.b].every(v => Array.isArray(v) && v.length === 2 && v.every(num))).slice(0, 20).map(c => ({ a: c.a, b: c.b, pull: num(c.pull) ? Math.max(0.3, Math.min(1, c.pull)) : 1 }));
     if (!p.cords.length) delete p.cords;
     if (!(p.twin && id(p.twin.id) && num(p.twin.ax))) delete p.twin; else p.twin = { id: p.twin.id, ax: p.twin.ax };
@@ -1144,16 +1151,44 @@ for (const [btn, id] of Object.entries(drawers)) {
 const split = $('split');
 // On a phone the two views are tabs, one at a time, instead of a split.
 {
-  const phone = matchMedia('(max-width: 700px)'); let tab = '2d';
+  const phone = matchMedia('(max-width: 700px)'); let tab = '2d', designing = false;
   const show = () => {
     document.body.classList.toggle('tabbed', phone.matches);
+    document.body.classList.toggle('designing', designing);
+    $('design').hidden = !designing; $('btn-design').setAttribute('aria-pressed', designing);
     split.dataset.full = phone.matches ? tab : '';
-    for (const b of $('tabs').children) b.setAttribute('aria-pressed', b.dataset.tab === tab);
+    for (const b of $('tabs').children) b.setAttribute('aria-pressed', designing ? b.dataset.tab === 'design' : b.dataset.tab === tab);
+    if (designing) renderDesign();
     requestAnimationFrame(() => { view3d.resize(); view2d.render(); });
   };
-  $('tabs').addEventListener('click', e => { const t = e.target.closest('button')?.dataset.tab; if (t) { tab = t; show(); } });
+  $('tabs').addEventListener('click', e => { const t = e.target.closest('button')?.dataset.tab; if (!t) return; designing = t === 'design'; if (!designing) tab = t; show(); });
+  $('btn-design').addEventListener('click', () => { designing = !designing; show(); });
+  app.showDesign = on => { designing = on; show(); };
   phone.addEventListener('change', show); show();
 }
+// ---------- design sketchbook ----------
+let design = validDesign((() => { try { return JSON.parse(localStorage.getItem('toile.design')); } catch { return null; } })());
+function renderDesign() {
+  $('design-sketch').innerHTML = sketch(design, { figure: true });
+  $('design-name').textContent = designName(design).replace(/^./, c => c.toUpperCase());
+  const box = $('design-options'), left = [...box.querySelectorAll('.cards')].map(c => c.scrollLeft), top = box.scrollTop;
+  box.innerHTML = DESIGN_OPTIONS.filter(g => !g.needs || design[g.needs] !== 'none').map(g =>
+    `<h3>${g.label}</h3><div class="cards" data-key="${g.key}">${g.options.map(([v, label]) => `<button class="card" data-v="${v}" aria-pressed="${design[g.key] === v}">${thumb(design, g.key, v)}${label}</button>`).join('')}</div>`).join('');
+  [...box.querySelectorAll('.cards')].forEach((c, i) => { c.scrollLeft = left[i] || 0; }); box.scrollTop = top;
+  $('design-make').disabled = design.top === 'none' && design.skirt === 'none';
+}
+$('design-options').addEventListener('click', e => {
+  const b = e.target.closest('.card'); if (!b) return;
+  design = { ...design, [b.parentElement.dataset.key]: b.dataset.v };
+  try { localStorage.setItem('toile.design', JSON.stringify(design)); } catch { /* private mode */ }
+  renderDesign();
+});
+$('design-make').addEventListener('click', () => {
+  const had = app.doc.garment.pieces.length, g = draftDesign(design, app.doc.mannequin.m); g.id = newId();
+  app.doc.garment = g; app.tool = 'edit'; app.mode = null; app.sel = { piece: null, pt: null, seg: null, ring: 0, cord: null, seam: null };
+  app.commit(); app.showDesign(false); view2d.fit(); render();
+  toast(had ? 'Pattern drafted for this body. Undo brings the previous garment back.' : 'Pattern drafted for this body. Press Simulate to drape it.');
+});
 for (const b of document.querySelectorAll('button[data-full]')) b.addEventListener('click', () => { split.dataset.full = split.dataset.full === b.dataset.full ? '' : b.dataset.full; requestAnimationFrame(() => { view3d.resize(); view2d.render(); }); });
 {
   const div = $('divider');

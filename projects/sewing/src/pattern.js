@@ -53,7 +53,7 @@ function structure(piece) {
     const len = poly => { let L = 0; for (let j = 1; j < poly.length; j++) L += Math.hypot(poly[j][0] - poly[j - 1][0], poly[j][1] - poly[j - 1][1]); return L; };
     cs.forEach((start, k) => {
       const end = cs[(k + 1) % cs.length], p = pts[start];
-      const edge = { id: p.id, ring: r, name: p.en || (r ? 'dart' : `edge ${k + 1}`), from: start, to: end, poly: [], length: 0, gather: p.g > 0 && p.g < 1 ? p.g : null, chains: [] };
+      const edge = { id: p.id, ring: r, name: p.en || (r ? 'dart' : `edge ${k + 1}`), from: start, to: end, poly: [], length: 0, gather: p.g > 0 && p.g < 1 ? p.g : null, hold: !!p.hd, chains: [] };
       let part = [[p.x, p.y]], i = start, guard = 0;
       const closePart = () => { const c = { edge: edge.id, ring: r, poly: part, length: len(part) }; chains.push(c); edge.chains.push(c); edge.poly.push(...part); edge.length += c.length; };
       do {

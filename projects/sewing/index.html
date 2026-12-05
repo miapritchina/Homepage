@@ -131,6 +131,7 @@
   <a class="brand" href="https://miapritchina.github.io/Homepage/" title="All projects">Calico</a>
   <button class="chip" id="btn-garment" aria-controls="drawer-garment"><span class="chip-k">Garment</span><span class="chip-v" id="garment-name"></span></button>
   <button class="chip" id="btn-body" aria-controls="drawer-body"><span class="chip-k">Body</span><span class="chip-v" id="body-name"></span></button>
+  <button class="chip solo" id="btn-design" aria-pressed="false">Design</button>
   <span class="grow"></span>
   <button class="icon" id="undo" aria-label="Undo" title="Undo"><svg viewBox="0 0 24 24"><path d="M9 7 4 12l5 5M4 12h10a6 6 0 0 1 0 12h-2" transform="translate(0 -3)"/></svg></button>
   <button class="icon" id="redo" aria-label="Redo" title="Redo"><svg viewBox="0 0 24 24"><path d="m15 7 5 5-5 5M20 12H10a6 6 0 0 0 0 12h2" transform="translate(0 -3)"/></svg></button>
@@ -168,7 +169,18 @@
     <div class="actions" id="actions3d"></div>
   </section>
 </main>
+<section class="design" id="design" aria-label="Design sketchbook" hidden>
+  <div class="design-page">
+    <svg id="design-sketch" viewBox="-52 -30 104 162" role="img"></svg>
+    <p id="design-name"></p>
+  </div>
+  <div class="design-picks">
+    <div id="design-options"></div>
+    <div class="design-go"><button class="btn primary" id="design-make">Create pattern</button></div>
+  </div>
+</section>
 <nav class="tabs" id="tabs" aria-label="View">
+  <button data-tab="design" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3.500c0 2 1.300 3 3 3s3-1 3-3l5 2.500-2 4-2-1v11.500H8V9l-2 1-2-4z"/></svg>Design</button>
   <button data-tab="2d" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.500h16v13h-5.500L12 9.500l-2.500 9H4z"/></svg>Pattern</button>
   <button data-tab="3d" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="4.500" r="2.300"/><path d="M8.500 9h7l-1 6.500h-5zM8.500 9l-3 6M15.500 9l3 6M10.500 15.500V22M13.500 15.500V22"/></svg>On body</button>
 </nav>

@@ -42,6 +42,7 @@ export function assemble(garment, body, h = 2.2, cache = null) {
   }
 
   const parts = [], stretch = [], bend = [], ties = [], rows = [], folds = [];
+  const held = [];
   let count = 0;
   for (const piece of placed) {
     const key = JSON.stringify([piece.pts, piece.cuts, (piece.cords || []).map(c => [c.a, c.b]), segs.get(piece.id), h]);
@@ -90,6 +91,8 @@ export function assemble(garment, body, h = 2.2, cache = null) {
     };
     for (const pl of part.mesh.pleats) folds.push({ id: `pleat-${piece.id}-${pl.edge}`, color: '#3a3a3a', pairs: pl.pairs.map(i => s + i), rev: false });
     part.fin = new Map(part.mesh.pleats.map(pl => [pl.edge, pl.s]));
+    // An edge held at the body (elastic, a fastened waistband) may not drop below where it was put on.
+    for (const e of edges(piece)) if (e.hold && part.mesh.rim[e.id]) for (const i of part.mesh.rim[e.id]) held.push(s + i);
     for (const e of edges(piece)) if (e.gather && !e.pleat && part.mesh.rim[e.id]) { part.pull(part.mesh.rim[e.id], e.gather); part.cord(part.mesh.rim[e.id], e.gather); }
     (piece.cords || []).forEach((c, k) => { if (c.pull > 0 && c.pull < 1 && part.mesh.cords[k]) part.cord(part.mesh.cords[k], c.pull); });
   }
@@ -140,7 +143,7 @@ export function assemble(garment, body, h = 2.2, cache = null) {
     if (sm.g > 0 && sm.g < 1) for (const c of [...ca, ...cb]) if (!c.pleated) { c.part.pull(c.loc, sm.g); c.part.cord(c.loc, sm.g); }
     seams.push({ id: sm.id, color: sm.color, pairs, rev });
   }
-  return { count, pos, parts, stretch: new Float32Array(stretch), bend: new Float32Array(bend), ties: new Float32Array(ties), rows, seamPairs: new Uint32Array(seamPairs), seams };
+  return { count, pos, parts, held: new Uint32Array(held), stretch: new Float32Array(stretch), bend: new Float32Array(bend), ties: new Float32Array(ties), rows, seamPairs: new Uint32Array(seamPairs), seams };
 }
 
 export class Cloth {
@@ -154,6 +157,7 @@ export class Cloth {
     this.vel = new Float32Array(n * 3);
     this.inv = new Float32Array(n).fill(1);
     this.time = 0;
+    this.holdY = Float32Array.from(asm.held, i => asm.pos[i * 3 + 1] - 1.5);
     this.grabbed = -1; this.grabTarget = [0, 0, 0];
     this.substeps = n > 5000 ? 8 : 12;
     this.crimp();
@@ -211,6 +215,7 @@ export class Cloth {
       // Cords draw in over the first two seconds, so the cloth has time to fold.
       if (ties.length) { const ease = Math.min(1, this.time / 2); solve(pos, inv, ties, 3, 0, false, 1 + (1 - ease) * 0.6); solve(pos, inv, ties, 3, 0, false, 1 + (1 - ease) * 0.6); }
       solve(pos, inv, seamPairs, 2, aSeam, true);
+      for (let k = 0; k < this.asm.held.length; k++) { const o = this.asm.held[k] * 3 + 1; if (pos[o] < this.holdY[k]) pos[o] = this.holdY[k]; }
       this.body.resolve(pos, prev, inv, n, 0.45, fabric.friction);
       const idt = 1 / dt;
       for (let o = 0; o < n * 3; o++) vel[o] = (pos[o] - prev[o]) * idt;
