@@ -170,6 +170,8 @@ export function bodice(m0, opt = {}) {
     : neckKind === 'sweetheart' ? [{ x: 0, y: ndF, c: [neckPt[0] * 0.45, lerp(neckPt[1], ndF, 0.2)], ...N }, { x: neckPt[0] * 0.9, y: lerp(neckPt[1], ndF, 0.68), smooth: true, ...N }]
     : neckKind === 'scoop' ? [{ x: 0, y: ndF, smooth: true, c: [neckPt[0] * 0.8, ndF, neckPt[0], lerp(neckPt[1], ndF, 0.5)], ...N }]
     : [{ x: 0, y: ndF, smooth: true, c: [neckPt[0] * (neckKind === 'boat' ? 0.5 : 0.92), ndF], ...N }];
+  neckF[0].k = 'neck';
+  if (opt.splitNeck) delete neckF[0].smooth;       // a collar that opens at the centre front needs the neckline to end there
   const rc = cv => cv.map(([p0, c, p1]) => [R(p0), R(c), R(p1)]);
   const fa = rc(frontArm);                                                 // underarm -> shoulder, rotated
   const under = fa[0][0];
@@ -199,7 +201,7 @@ export function bodice(m0, opt = {}) {
   const sidePtsB = side(true);
   const wdB = waistDart(x14 / 2, wDartB, y2 + 1, 13, sidePtsB, hemY, () => 0);
   const back = [
-    { x: 0, y: ndB, smooth: true, c: [neckB[0] * 0.75, ndB], en: 'neckline' },
+    { x: 0, y: ndB, smooth: true, c: [neckB[0] * 0.75, ndB], k: 'neck', en: 'neckline' },
     { x: neckB[0], y: neckB[1], k: 'sh', en: 'shoulder' },
     { x: b11[0], y: b11[1], k: 'arm', en: 'armhole', c: backArm[2][1] },
     { x: b16[0], y: b16[1], smooth: true, c: backArm[1][1] },
@@ -237,7 +239,7 @@ export function bodice(m0, opt = {}) {
     through(sf, sf.findIndex(q => q.k === 'pr'), sf.length);
     const xd = x14 / 2, tipB = y2 + 1, Mb = [lerp(neckB[0], b11[0], 0.5), lerp(neckB[1], b11[1], 0.5)];
     const inB2 = line(xd, wDartB, tipB, -1, () => 0), outB = line(xd, wDartB, tipB, 1, () => 0);
-    const cb = [{ x: 0, y: ndB, smooth: true, c: [neckB[0] * 0.75, ndB], en: 'neckline' }, { x: neckB[0], y: neckB[1], k: 'sh', en: 'shoulder' }, { x: Mb[0], y: Mb[1], k: 'pr', ...P }, { x: xd, y: tipB, smooth: true },
+    const cb = [{ x: 0, y: ndB, smooth: true, c: [neckB[0] * 0.75, ndB], k: 'neck', en: 'neckline' }, { x: neckB[0], y: neckB[1], k: 'sh', en: 'shoulder' }, { x: Mb[0], y: Mb[1], k: 'pr', ...P }, { x: xd, y: tipB, smooth: true },
       ...inB2.map((q, i) => (i === inB2.length - 1 ? { ...q, k: 'hem', en: 'hem' } : { ...q, smooth: true })), { x: 0, y: hemY, smooth: true }];
     through(cb, cb.findIndex(q => q.k === 'pr'), cb.findIndex(q => q.k === 'hem'));
     const sb = [{ x: Mb[0], y: Mb[1], k: 'sh', en: 'shoulder' }, { x: b11[0], y: b11[1], k: 'arm', en: 'armhole', c: backArm[2][1] }, { x: b16[0], y: b16[1], smooth: true, c: backArm[1][1] }, { x: Db[0], y: Db[1], smooth: true, c: backArm[0][1] },
@@ -346,4 +348,47 @@ export function skirt(m0, kind, len, opt = {}) {
     return whole(pts);
   }
   return { front: panel(false), back: panel(true), godet: god };
+}
+
+// ---------- corset ----------
+
+/**
+ * A strapless corset in panels: centre front, two side fronts, two side backs and centre back, from above the bust to
+ * the high hip, with no ease. Each panel is as wide at every level as its share of the body there, and is drawn about
+ * its own middle, so that the seams between the panels carry all of the shaping (as the gores of a globe do).
+ * Returns { cf, cb (whole pieces), sf(s), sb(s) (one-sided, s = -1 for the mirror image), at: { sf, sb } (how far the
+ * middle of a side panel is from the centre line, round the body at the bust) }.
+ */
+export function corset(m0) {
+  const m = measures(m0), yb = m.bustLevel, yw = yb + (m0.bustToWaist || m.napeToWaist - yb + 1.5), yh = yw + 10;
+  const high = m.waist + (m.hip - m.waist) * Math.min(1, 10 / m.waistToHip) ** 0.7;
+  const pw = (ys, vs) => y => { if (y <= ys[0]) return vs[0]; for (let i = 1; i < ys.length; i++) if (y <= ys[i]) return lerp(vs[i - 1], vs[i], (y - ys[i - 1]) / (ys[i] - ys[i - 1])); return vs[vs.length - 1]; };
+  const L = [yb - 9, yb, yw, yh];
+  const G = pw(L, [0.92 * m.bust / 2, m.bust / 2 + 0.5, m.waist / 2 + 0.5, high / 2 + 0.5]);       // half the body, centre front to centre back
+  const xbp = (m.chest + m.dart) / 4, sF = pw(L, [xbp - 0.5, xbp, xbp * 0.68, xbp * 0.8]);           // the front seam passes over the bust point
+  const eS = pw(L, [1.2, 1.2, 0.3, -0.3]), sS = y => G(y) / 2 + eS(y), sB = y => (sS(y) + G(y)) / 2;
+  // the top and bottom edges, at each seam: centre front, front seam, side, back seam, centre back
+  const T = [yb - 5, yb - 8.5, yb + 0.5, yb + 1, yb + 1.5], B = [yw + 13, yw + 10.5, yw + 8, yw + 9, yw + 10];
+  const levels = (y0, y1) => [y0, ...[yb, yw].filter(y => y > y0 + 1.5 && y < y1 - 1.5), y1];
+  const P = { en: 'princess seam' };
+  // a centre panel, as a half: w(y) is its half width
+  const centre = (w, t0, t1, b0, b1) => {
+    const ys = levels(t1, b1), list = [{ x: 0, y: t0, smooth: true, en: 'top edge', hd: 1 }, ...ys.map((y, i) => ({ x: w(y), y, ...(i === 0 ? { k: 'pr', ...P } : i === ys.length - 1 ? { k: 'hem', en: 'hem' } : { smooth: true }) })), { x: 0, y: b0, smooth: true }];
+    through(list, 1, ys.length);
+    return whole(list);
+  };
+  // a side panel about its own middle: edge `a` (at -x) and edge `b` (at +x), each with its key and name
+  const side = (w, ta, tb, ba, bb, ka, kb) => {
+    const ya = levels(ta, ba), yv = levels(tb, bb);
+    const list = [...yv.map((y, i) => ({ x: w(y) / 2, y, ...(i === 0 ? { k: kb[0], en: kb[1] } : i === yv.length - 1 ? { k: 'hem', en: 'hem' } : { smooth: true }) })),
+      ...ya.slice().reverse().map((y, i) => ({ x: -w(y) / 2, y, ...(i === 0 ? { k: ka[0], en: ka[1] } : i === ya.length - 1 ? { k: 'top', en: 'top edge' } : { smooth: true }) }))];
+    through(list, 0, yv.length - 1); through(list, yv.length, list.length - 1);
+    return s => ring(list, s);
+  };
+  return {
+    cf: centre(sF, T[0], T[1], B[0], B[1]), cb: centre(y => G(y) - sB(y), T[4], T[3], B[4], B[3]),
+    sf: side(y => sS(y) - sF(y), T[1], T[2], B[1], B[2], ['pr', 'princess seam'], ['side', 'side seam']),
+    sb: side(y => sB(y) - sS(y), T[3], T[2], B[3], B[2], ['pr', 'princess seam'], ['side', 'side seam']),
+    at: { sf: (sF(yb) + sS(yb)) / 2, sb: G(yb) - (sS(yb) + sB(yb)) / 2 }, drop: 9,
+  };
 }
