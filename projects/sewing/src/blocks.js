@@ -123,7 +123,7 @@ export function bodice(m0, opt = {}) {
   // waist shaping (p. 77): 12 cm on the half block for the book's figure, shared out in proportion for any other
   const need = Math.max(0, half - (m.waist / 2 + 3)), f = easy ? 0 : Math.min(1.25, need / 12);
   // opt.shape: 'darts' (bust and waist darts), 'bust' (no waist darts), 'princess' (seams from the shoulder through the bust point)
-  const shape = easy ? 'darts' : opt.shape || 'darts', wd = shape === 'bust' ? 0 : 1;
+  const shape = easy ? 'darts' : opt.raglan || opt.kimono ? (opt.shape === 'bust' ? 'bust' : 'darts') : opt.shape || 'darts', wd = shape === 'bust' ? 0 : 1;
   const wDartB = 3.5 * f * wd, wDartF = 4.5 * f * wd, inB = 1.5 * f, inF = 2.5 * f;
   // the hip line must hold half the hip plus 2.5 cm
   const hipAdd = Math.max(0, (m.hip / 2 + 2.5 - half) / 2);
@@ -211,6 +211,45 @@ export function bodice(m0, opt = {}) {
     ...(wdB?.open || []),
     { x: 0, y: hemY, smooth: true },
   ];
+  // de Casteljau: a curve from p0 to p1 with controls cs (none, one or two points), cut at t
+  const cut = (p0, cs, p1, t) => { let row = [p0, ...cs, p1]; const lft = [row[0]], rgt = [row[row.length - 1]]; while (row.length > 1) { row = row.slice(1).map((q, i) => [lerp(row[i][0], q[0], t), lerp(row[i][1], q[1], t)]); lft.push(row[0]); rgt.unshift(row[row.length - 1]); } return { pt: row[0], c1: lft.slice(1, -1), c2: rgt.slice(1, -1) }; };
+  let raglan = null, kimono = null;
+  if (opt.raglan) {
+    // Raglan (pp. 100-101): the shoulder of the bodice, above a line from the neck to the balance point of the armscye,
+    // is cut away and becomes part of the sleeve. take(list, curves, lower) does that to one half outline.
+    const take = (list, curves, lower) => {
+      const iSh = list.findIndex(q => q.k === 'sh'), iSide = list.findIndex(q => q.k === 'side'), N = list[iSh], T = list[iSh + 1], prev = list[iSh - 1];
+      // the neck point of the raglan line: 3 cm round the neckline from the shoulder
+      const cs = prev.c ? (prev.c.length === 4 ? [[prev.c[0], prev.c[1]], [prev.c[2], prev.c[3]]] : [prev.c]) : [];
+      let t = 1, L = 0, last = [N.x, N.y];
+      while (t > 0.05 && L < 3) { t -= 0.01; const q = cut([prev.x, prev.y], cs, [N.x, N.y], t).pt; L += Math.hypot(q[0] - last[0], q[1] - last[1]); last = q; }
+      const nk = cut([prev.x, prev.y], cs, [N.x, N.y], t); if (prev.c) prev.c = nk.c1.flat();
+      // the balance point: `lower` along the armscye from the underarm
+      let acc = 0, ci = 0, tt = 1;
+      for (; ci < curves.length; ci++) { const len = polyLen(sample([curves[ci]])); if (acc + len >= lower || ci === curves.length - 1) { tt = Math.min(1, (lower - acc) / len); break; } acc += len; }
+      const [a0, c0] = curves[ci], bal = quadAt(a0, c0, curves[ci][2], tt), ctl = [lerp(a0[0], c0[0], tt), lerp(a0[1], c0[1], tt)];
+      const low = []; for (let k = ci; k >= 1; k--) low.push({ x: curves[k][0][0], y: curves[k][0][1], smooth: true, c: curves[k - 1][1] });
+      list.splice(iSh, iSide - iSh, { x: nk.pt[0], y: nk.pt[1], k: 'rag', en: 'raglan seam' }, { x: bal[0], y: bal[1], k: 'arm', en: 'armhole', c: ctl }, ...low);
+      return { T: [T.x, T.y], N: [N.x, N.y], R: nk.pt, A: bal };
+    };
+    raglan = { f: take(front, fa, fl), b: take(back, backArm, bl) };
+  } else if (opt.kimono) {
+    // Kimono: the sleeve is cut in one with the bodice. The overarm seam carries on from the shoulder, the underarm seam
+    // runs from the wrist to a lowered underarm and curves into the side seam. The bust dart is left unsewn: it opens into the underarm, as ease.
+    const { below, half: wH } = opt.kimono;
+    const build = (list, sidePts, under, wdOpen) => {
+      const iSh = list.findIndex(q => q.k === 'sh'), N = list[iSh], T = list[iSh + 1], l = Math.hypot(T.x - N.x, T.y - N.y), dx = (T.x - N.x) / l, dy = (T.y - N.y) / l;
+      const WT = [T.x + dx * (H + below), T.y + dy * (H + below)], WB = [WT[0] - dy * wH, WT[1] + dx * wH], nx = sidePts[0];
+      const s1 = Math.hypot(nx.x - under[0], nx.y - under[1]) || 1, U = [under[0] + (nx.x - under[0]) / s1 * 3, under[1] + (nx.y - under[1]) / s1 * 3];
+      const l1 = Math.hypot(WB[0] - U[0], WB[1] - U[1]) || 1, l2 = Math.hypot(nx.x - U[0], nx.y - U[1]) || 1, r1 = Math.min(8, l1 * 0.4), r2x = Math.min(8, l2 * 0.5);
+      const out = [...list.slice(0, iSh), { x: N.x, y: N.y, k: 'over', en: 'overarm seam' }, { x: WT[0], y: WT[1], k: 'cuff', en: 'cuff' }, { x: WB[0], y: WB[1], k: 'side', en: 'side seam' },
+        { x: U[0] + (WB[0] - U[0]) / l1 * r1, y: U[1] + (WB[1] - U[1]) / l1 * r1, smooth: true, c: U }, { x: U[0] + (nx.x - U[0]) / l2 * r2x, y: U[1] + (nx.y - U[1]) / l2 * r2x, smooth: true },
+        ...sidePts.map(q => ({ ...q })), ...(wdOpen || []), { ...list[list.length - 1] }];
+      list.splice(0, list.length, ...out);
+      return [T.x, T.y, Math.atan2(dy, dx) * 180 / Math.PI];
+    };
+    kimono = { f: build(front, sidePtsF, [sideF, y2], wdF?.open), b: build(back, sidePtsB, [sideB, y2], wdB?.open) };
+  }
   const finish = (halfPts, wd) => {
     const w = whole(halfPts); let next = w.pts.length + 1;
     const cuts = wd?.cut ? [1, -1].map(s => (s > 0 ? wd.cut : wd.cut.map(p => [-p[0], p[1]]).reverse()).map(p => ({ id: next++, x: r2(p[0]), y: r2(p[1]) }))) : null;
@@ -248,7 +287,7 @@ export function bodice(m0, opt = {}) {
     through(sb, sb.findIndex(q => q.k === 'pr'), sb.length);
     return { panels: { cf: whole(cf), sf: s => ring(sf, s), cb: whole(cb), sb: s => ring(sb, s) }, armhole: { fu, fl, bu, bl, H }, hem, m };
   }
-  return { front: finish(front, wdF), back: finish(back, wdB), armhole: { fu, fl, bu, bl, H }, hem, m };
+  return { front: finish(front, wdF), back: finish(back, wdB), armhole: { fu, fl, bu, bl, H }, hem, raglan, kimono, m };
 }
 
 // ---------- one-piece sleeve (p. 70) ----------
@@ -282,6 +321,26 @@ export function sleeve(m0, arm, opt = {}) {
     { x: P11[0], y: P11[1], k: 'capF', en: 'cap', c: down(P11, P5, 1) },
     { x: P5[0], y: P5[1], smooth: true, c: up(P5, P7, 2, 2 / 3) },
   ];
+  if (opt.raglan) {
+    // The two pieces cut from the bodice shoulders are laid on the sleeve head with their shoulder points at its top and
+    // their armscye ends at the balance points; the gap left between the two shoulder lines is the shoulder dart.
+    const lay = (sec, bal) => {
+      let best = null;
+      for (const fl of [1, -1]) {
+        const rel = q => [fl * (q[0] - sec.T[0]), q[1] - sec.T[1]], A = rel(sec.A), ang = Math.atan2(bal[1], bal[0]) - Math.atan2(A[1], A[0]);
+        const put = q => rot(rel(q), [0, 0], ang), N = put(sec.N);
+        if (!best || N[1] < best.N[1]) best = { N, R: put(sec.R) };
+      }
+      return best;
+    };
+    const F = lay(opt.raglan.f, P5), B = lay(opt.raglan.b, P9);
+    pts.splice(0, pts.length,
+      { x: P5[0], y: P5[1], k: 'ragF', en: 'raglan seam' }, { x: F.R[0], y: F.R[1], k: 'neck', en: 'neckline' },
+      { x: F.N[0], y: F.N[1], dart: 1 }, { x: 0, y: 0, dart: 2 }, { x: B.N[0], y: B.N[1], dart: 3 },
+      { x: B.R[0], y: B.R[1], k: 'ragB', en: 'raglan seam' }, { x: P9[0], y: P9[1], k: 'capB', en: 'cap', c: down(P9, P12, 0.75) },
+      { x: P12[0], y: P12[1], k: 'underB', en: 'underarm' }, { x: -s * wb, y: len, k: 'hem', en: 'cuff', ...(opt.g ? { g: opt.g } : {}) },
+      { x: s * wf, y: len, k: 'underF', en: 'underarm' }, { x: P11[0], y: P11[1], k: 'capF', en: 'cap', c: down(P11, P5, 1) });
+  }
   const ids = {}, out = pts.map((p, i) => { const { k, ...q } = p; if (k) ids[k] = i + 1; q.id = i + 1; q.x = r2(q.x); q.y = r2(q.y); if (q.c) q.c = q.c.map(r2); return q; });
   return { pts: out, ids, natural: (x11 + x12 - narrow) / (wf + wb) };
 }

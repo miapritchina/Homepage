@@ -30,7 +30,24 @@ export function placer(piece, body, placement = piece.placement) {
   for (const e of edges(piece)) for (const [x, y] of e.poly) { const v = local(x, y)[1]; vTop = Math.max(vTop, v); vMin = Math.min(vMin, v); }
   const dv = placement.dv || 0, du = placement.du || 0;
   const wrap = body.wrapper(placement.snap, vMin - vTop + dv, dv, placement.offset ?? 3);
-  return (x, y, out) => { const [u, v] = local(x, y); return wrap(u + du, v - vTop + dv, out); };
+  const base = (x, y, out) => { const [u, v] = local(x, y); return wrap(u + du, v - vTop + dv, out); };
+  // A piece with sleeves cut in one (placement.arm = [x, y, degrees]: the shoulder point on the right half of the piece
+  // and the slope of the overarm line): what lies beyond the shoulder points is wrapped round the arms, not the torso.
+  const arm = Array.isArray(placement.arm) && placement.arm.length === 3 && placement.arm.every(Number.isFinite) ? placement.arm : null;
+  if (!arm || !body.snaps) return base;
+  const [ax, ay, deg] = arm, ca = Math.cos(deg * Math.PI / 180), sa = Math.sin(deg * Math.PI / 180), R0 = placement.offset ?? 3;
+  const face = body.snaps.find(s => s.id === placement.snap)?.normal || [0, 0, 1], tube = {};
+  for (const sg of [1, -1]) {
+    const p0 = base(sg * ax, ay, [0, 0, 0]), sn = body.snaps.find(s => s.id === (p0[0] > 0 ? 'arm-left' : 'arm-right'));
+    if (sn) tube[sg] = { sn, turn: Math.sign(sn.right[0] * face[0] + sn.right[1] * face[1] + sn.right[2] * face[2]) || 1 };
+  }
+  return (x, y, out) => {
+    const sg = x < 0 ? -1 : 1, dx = Math.abs(x) - ax, dy = y - ay, d = dx * ca + dy * sa, tb = tube[sg];
+    if (dx <= 0 || d <= 0 || !tb) return base(x, y, out);
+    const { sn, turn } = tb, R = sn.r + R0, phi = turn * (dy * ca - dx * sa) / R, c = Math.cos(phi) * R, s = Math.sin(phi) * R;
+    for (let k = 0; k < 3; k++) out[k] = sn.top[k] - sn.up[k] * d + sn.out[k] * c + sn.right[k] * s;
+    return out;
+  };
 }
 
 /**

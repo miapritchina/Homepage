@@ -32,9 +32,9 @@ npx http-server ..   # then open /sewing/
 ## Design: the sketchbook
 
 **Design** (a tab on a phone, a button in the top bar on a wider screen) builds a garment from prebuilt
-elements, each shown as a small flat sketch: a top (fitted or relaxed), its neckline, sleeves and length
-(cropped to a knee-length shift dress), and a skirt (straight, A-line, flared, gathered, or a hip yoke
-with a gathered panel) and its length. The drafts follow Winifred Aldrich, *Metric Pattern Cutting for Women's Wear* (6th edition), and live in
+elements, each shown as a small flat sketch: a top (fitted, relaxed or a corset), its shaping, collar, neckline, sleeves and length
+(cropped to a knee-length shift dress), and a skirt (straight, A-line, flared, gathered, a hip yoke
+with a gathered panel, godets, or a wrap) and its length. The drafts follow Winifred Aldrich, *Metric Pattern Cutting for Women's Wear* (6th edition), and live in
 `src/blocks.js` with the book's point numbers in the comments:
 
 - **Fitted top**: the close fitting bodice block (p. 62). The bust dart is drafted in the shoulder and moved to the
@@ -45,6 +45,20 @@ with a gathered panel) and its length. The drafts follow Winifred Aldrich, *Metr
   spread for the style (pp. 128-131).
 - **Straight and A-line skirts**: the basic skirt block (p. 24) and its A-line adaptation, where darts are closed to
   open the hem (p. 34). **Gathered** and **flared** follow p. 172.
+
+- **Shaping** of a fitted top: bust and waist darts, the bust dart alone, or **princess seams** from the shoulder
+  through the bust point and the waist dart (pp. 86-87), which make six panels.
+- **Sleeve cut**: set-in, **raglan** (the shoulder above a line from the neck to the balance point of the armscye
+  goes to the sleeve, which gets a shoulder dart), or **kimono** (sleeve and bodice in one piece, the bust dart left
+  unsewn as ease). **Band cuffs** fit set-in and raglan sleeves.
+- **Collars**: stand, mandarin (open at the centre front) and funnel, each a straight band the length of the
+  neckline. A collar sets the neckline to round.
+- **Corset**: six panels from above the bust to the high hip with no ease, each as wide at every level as its share
+  of the body; the seams carry the shaping. It is Calico's own draft, not the book's.
+- **Godets**: a straight skirt with six triangles let into the side seams and into slits in the hem.
+  **Wrap**: the A-line back with two front panels that overlap across the middle and are joined at the waist.
+- A skirt chosen with a top is **sewn to the hem of the top** and starts there, so *To the hip* or *Tunic* with a
+  skirt gives a dropped waist. A cropped top stays separate. Every dart is sewn closed.
 
 Where the body has no such measurement (back width, chest, bust dart, wrist) the book's size chart is used, by bust.
 Two departures from the book: the 1 cm back shoulder dart is left out and taken off at the armscye end, and the
