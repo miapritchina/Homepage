@@ -65,6 +65,8 @@ and blending, flow through, cut and spread, pivot.
   (`bust`, `waist`, `hip`, `waist_to_hip`, `height`…) plus the front and back share of
   bust, waist and hip, read off the mannequin. The sum is worked out when you enter it;
   it does not follow later changes to the body.
+- **Lock length**: tap an edge, **Lock length**. The edge keeps that length: dragging one end swings it round
+  the other end, and its label says "locked". **Length…** on a locked edge sets the new locked length.
 - **Darts**: tap the piece, **Dart** (it lands on the straight edge nearest your tap), or
   tap a straight edge, **Add dart**. Drag the dart point to swing or lengthen it, drag a
   dart arm to slide it along its edge, rotate in 5° steps, or set dart value, length and

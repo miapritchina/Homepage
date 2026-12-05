@@ -417,11 +417,11 @@ export function syncFold(piece, at) {
     want.push({ x: mx(m.x), y: m.y, c, smooth: m.smooth, dart: m.dart ? 4 - m.dart : null, src: m.smooth ? null : edgeInto(j) });
   }
   const last = M[k - 1];
-  if (x) { put(x, 'c', rev(last.c)); if (!x.smooth) { const src = last.smooth ? edgeInto(k - 1) : last; if (src) { put(x, 'g', src.g); put(x, 'pl', src.pl); } } }
+  if (x) { put(x, 'c', rev(last.c)); if (!x.smooth) { const src = last.smooth ? edgeInto(k - 1) : last; if (src) { put(x, 'g', src.g); put(x, 'pl', src.pl); put(x, 'lk', src.lk); } } }
   else if (last.c && last.c.length === 2) last.c[0] = ax;
   const fill = (o, w) => {
     o.x = w.x; o.y = w.y; put(o, 'c', w.c); put(o, 'smooth', w.smooth); put(o, 'dart', w.dart);
-    if (w.src) { put(o, 'g', w.src.g); put(o, 'pl', w.src.pl); if (w.src.en) o.en = w.src.en; }
+    if (w.src) { put(o, 'g', w.src.g); put(o, 'pl', w.src.pl); put(o, 'lk', w.src.lk); if (w.src.en) o.en = w.src.en; }
   };
   if (S.length === k && S.every((o, j) => !o.smooth === !want[j].smooth)) { S.forEach((o, j) => fill(o, want[j])); return false; }
   const oldCorners = S.filter(o => !o.smooth), reuse = oldCorners.length === want.filter(w => !w.smooth).length;
@@ -434,4 +434,29 @@ export function syncFold(piece, at) {
   const out = [...M, ...X, ...N, ...Y], first = Math.max(0, out.findIndex(o => o.id === pts[0].id));
   piece.pts = [...out.slice(first), ...out.slice(0, first)];
   return true;
+}
+
+/**
+ * Locked lengths: an edge whose first point carries lk keeps that length. When it has changed, the edge is scaled
+ * about the end that is not being moved (`at` is the index of the point being worked on), so a dragged end swings
+ * round the other end instead of stretching the edge.
+ */
+export function keepLengths(piece, at) {
+  if (!piece || !piece.pts.some(p => p.lk)) return;
+  for (let pass = 0; pass < 3; pass++) {
+    let changed = false;
+    for (const e of edges(piece)) {
+      const pts = piece.pts, n = pts.length, want = e.ring || e.dart ? 0 : pts[e.from].lk;
+      if (!(want > 0) || !(e.length > 0.01) || Math.abs(e.length - want) < 0.02) continue;
+      const idx = []; for (let i = e.from; ; i = (i + 1) % n) { idx.push(i); if (i === e.to || idx.length > n) break; }
+      if (idx.some(i => pts[i].dart)) continue;
+      const s = want / e.length, A = pts[at === e.from ? e.to : e.from], ox = A.x, oy = A.y;
+      for (const i of idx) {
+        const p = pts[i]; p.x = round(ox + (p.x - ox) * s); p.y = round(oy + (p.y - oy) * s);
+        if (i !== e.to && p.c) p.c = p.c.map((v, k) => round((k % 2 ? oy : ox) + (v - (k % 2 ? oy : ox)) * s));
+      }
+      changed = true;
+    }
+    if (!changed) break;
+  }
 }

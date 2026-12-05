@@ -73,7 +73,7 @@ export function createView2D(app, svg) {
             h += `<path class="pleat" d="${ticks}" stroke-width="${px(1.5)}"/>`;
             if (k > 2.4) h += `<text class="label sub gather-t" x="${f(m[0] - m[3] * into * (len + px(9)))}" y="${f(m[1] + m[2] * into * (len + px(9)))}" font-size="${px(10)}">${n} ${n === 1 ? 'pleat' : 'pleats'}, ${esc(app.fmt(e.sew))}</text>`;
           }
-          if (sel && app.tool === 'edit' && !e.dart && !app.mode && e.length * k > 34) h += `<text class="label len" x="${f(m[0] + m[3] * into * px(13))}" y="${f(m[1] - m[2] * into * px(13))}" font-size="${px(10.5)}">${esc(app.fmt(e.length))}</text>`;
+          if (sel && app.tool === 'edit' && !e.dart && !app.mode && e.length * k > 34) h += `<text class="label len" x="${f(m[0] + m[3] * into * px(13))}" y="${f(m[1] - m[2] * into * px(13))}" font-size="${px(10.5)}">${esc(app.fmt(e.length))}${p.pts[e.from]?.lk && !e.ring ? ', locked' : ''}</text>`;
         }
         if (pend) h += `<path class="pending" d="${d}" stroke-width="${px(6)}"/>`;
         if (picking) h += `<path class="hit" d="${d}" stroke-width="${px(30)}" data-h="edge" data-piece="${p.id}" data-edge="${e.id}"/>`;

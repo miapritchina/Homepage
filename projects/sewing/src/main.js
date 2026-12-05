@@ -4,7 +4,7 @@ import { FIELDS, MIA, POSES, STANDARD, statureOf, withStature } from './body.js'
 import { FABRICS } from './cloth.js';
 import { PIECE_COLORS, SEAM_COLORS, STARTERS, bounds, cutSeams, edgeAt, edgeById, edges, exampleDress, mirrored, onFabric, rings, seamSides, tidy, uid } from './pattern.js';
 import { importSvg, scalePieces } from './svgimport.js';
-import { blendCorner, cutPiece, dartInfo, dartStart, gluePieces, nearestOnRing, pivotDart, reflected, setDart, spreadPiece, syncFold, syncTwin, trueDart } from './surgery.js';
+import { blendCorner, cutPiece, dartInfo, dartStart, gluePieces, nearestOnRing, pivotDart, keepLengths, reflected, setDart, spreadPiece, syncFold, syncTwin, trueDart } from './surgery.js';
 import { autosave, store } from './store.js';
 import { reportError } from './telemetry.js';
 import { createView2D } from './view2d.js';
@@ -41,6 +41,7 @@ const app = {
   /** Keeps a piece on the fold symmetrical, and a mirrored pair alike, after a change to the selected piece. */
   link() {
     const piece = app.piece(app.sel.piece);
+    if (piece && !(app.sel.ring > 0)) keepLengths(piece, app.sel.pt);
     if (piece && piece.fold && !(app.sel.ring > 0) && syncFold(piece, app.sel.pt ?? app.sel.seg)) { app.sel.pt = app.sel.seg = null; pruneSeams(); }
     syncTwin(app.doc.garment, piece);
   },
@@ -336,6 +337,7 @@ const ACT_ICONS = {
   'cord-add': '<path d="M4 4.500h16v15H4z"/><path d="M4 12c1.300-2.400 2.700-2.400 4 0s2.700 2.400 4 0 2.700-2.400 4 0 2.700 2.400 4 0"/>',
   pleats: '<path d="M2.500 8h3.500l2.500 7 2.500-7h2l2.500 7 2.500-7h3.500"/><path d="M2.500 19h19" stroke-dasharray="2 2"/>',
   drawstring: '<path d="M2.500 9c1.200-3 2.400-3 3.600 0s2.400 3 3.600 0 2.400-3 3.600 0 2.400 3 3.600 0 2.400-3 3.600 0"/><path d="M2.500 17h19m-19 0 2-1.800m-2 1.800 2 1.800m17-1.800-2-1.800m2 1.800-2 1.800"/>',
+  'seg-lock': '<path d="M6.500 11h11v9h-11zM8.500 11V8a3.500 3.500 0 0 1 7 0v3"/>',
   'seg-len': '<path d="M2.500 8.500h19v7h-19z"/><path d="M6.500 8.500v3M10.200 8.500v4M13.900 8.500v3M17.600 8.500v4"/>',
 };
 function bar(el, html) {
@@ -418,7 +420,7 @@ function renderChrome() {
       else if (leg || !ed) { hint = 'Dart arm. Drag it to slide the dart along its edge.'; acts = shape + '<button data-act="dart-del" class="danger">Delete dart</button>'; }
       else {
         hint = ed.pleat ? `Pleated: ${ed.pleat.n} × ${fmt(ed.pleat.w)}, ${fmt(ed.sew)} when sewn.` : ed.gather ? `Drawstring pulls this edge in to ${fmt(ed.length * ed.gather)}.` : 'Drag the edge to move all of it.';
-        acts = `<b>${esc(ed.name)} · ${fmt(ed.length)}</b><button data-act="pleats" aria-pressed="${!!ed.pleat}">Pleats…</button><button data-act="drawstring" aria-pressed="${!!ed.gather}">Drawstring…</button>${straightSeg ? '<button data-act="seg-len">Length…</button>' : ''}<button data-act="glue-start">Glue to…</button>${straightEdge ? '<button data-act="unfold">Unfold (on the fold)</button>' : ''}${shape}<button data-act="dart-add">Add dart</button>`;
+        acts = `<b>${esc(ed.name)} · ${fmt(ed.length)}</b><button data-act="pleats" aria-pressed="${!!ed.pleat}">Pleats…</button><button data-act="drawstring" aria-pressed="${!!ed.gather}">Drawstring…</button>${straightSeg ? '<button data-act="seg-len">Length…</button>' : ''}<button data-act="seg-lock" aria-pressed="${!!piece.pts[ed.from]?.lk}">${piece.pts[ed.from]?.lk ? 'Unlock length' : 'Lock length'}</button><button data-act="glue-start">Glue to…</button>${straightEdge ? '<button data-act="unfold">Unfold (on the fold)</button>' : ''}${shape}<button data-act="dart-add">Add dart</button>`;
       }
     } else {
       hint = 'Drag an edge or a point to move it. Tap an edge for pleats, a drawstring, darts or glue.';
@@ -601,6 +603,12 @@ function act(name, target) {
       app.sel.seg = app.sel.pt = null; pruneSeams(); app.commit();
       return toast(live ? 'Unfolded on the fold: reshape either half and the other follows.' : 'Unfolded: the piece is now both halves, mirrored on that line.');
     }
+    case 'seg-lock': {
+      const ed = edgeAt(piece, 0, app.sel.seg)?.edge; if (!ed) return;
+      const q = piece.pts[ed.from];
+      if (q.lk) delete q.lk; else q.lk = Math.round(ed.length * 100) / 100;
+      app.commit(); return toast(q.lk ? `Length locked at ${app.fmt(q.lk)}. Moving an end now swings the edge round its other end.` : 'Length unlocked.');
+    }
     case 'seg-len': {
       const i = app.sel.seg, a = ring[i], b = ring[(i + 1) % ring.length], L = Math.hypot(b.x - a.x, b.y - a.y), f = app.doc.mannequin.units === 'in' ? 2.54 : 1;
       return openModal(
@@ -608,7 +616,7 @@ function act(name, target) {
          <p class="note">The line keeps its direction; its far end moves.</p>
          <div class="row end"><button class="btn" data-cancel>Cancel</button><button class="btn primary">Set length</button></div>`,
         m => val(m.querySelector('input')) * f)
-        .then(v => { if (v > 0 && L > 0) { b.x = Math.round((a.x + (b.x - a.x) * v / L) * 100) / 100; b.y = Math.round((a.y + (b.y - a.y) * v / L) * 100) / 100; app.commit(); } });
+        .then(v => { if (v > 0 && L > 0) { b.x = Math.round((a.x + (b.x - a.x) * v / L) * 100) / 100; b.y = Math.round((a.y + (b.y - a.y) * v / L) * 100) / 100; const e0 = edgeAt(piece, 0, i)?.edge, q = e0 && piece.pts[e0.from]; if (q && q.lk) q.lk = Math.round(edges(piece).find(x => x.id === e0.id && !x.ring).length * 100) / 100; app.commit(); } });
     }
     case 'pt-move': {
       const p = ring[app.sel.pt], f = app.doc.mannequin.units === 'in' ? 2.54 : 1, u = f > 1 ? 'in' : 'cm';
@@ -920,7 +928,7 @@ function validGarment(g) {
     if (p.cuts !== undefined && !(Array.isArray(p.cuts) && p.cuts.length <= 40 && p.cuts.every(c => Array.isArray(c) && c.length >= 2 && c.length <= 400 && c.every(okPt)))) return false;
     const all = [p.pts, ...(p.cuts || [])].flat();
     if (new Set(all.map(q => q.id)).size !== all.length) return false;
-    for (const q of all) { if (![1, 2, 3].includes(q.dart)) delete q.dart; if (q.pl && Number.isInteger(q.pl.n) && q.pl.n >= 1 && q.pl.n <= 80 && num(q.pl.w) && q.pl.w > 0) q.pl = { n: q.pl.n, w: q.pl.w }; else delete q.pl; if (!(num(q.g) && q.g >= 0.3 && q.g < 1)) delete q.g; if (q.en !== undefined) q.en = String(q.en).slice(0, 30); }
+    for (const q of all) { if (![1, 2, 3].includes(q.dart)) delete q.dart; if (q.pl && Number.isInteger(q.pl.n) && q.pl.n >= 1 && q.pl.n <= 80 && num(q.pl.w) && q.pl.w > 0) q.pl = { n: q.pl.n, w: q.pl.w }; else delete q.pl; if (!(num(q.g) && q.g >= 0.3 && q.g < 1)) delete q.g; if (!(num(q.lk) && q.lk > 0)) delete q.lk; if (q.en !== undefined) q.en = String(q.en).slice(0, 30); }
     p.cords = (Array.isArray(p.cords) ? p.cords : []).filter(c => c && [c.a, c.b].every(v => Array.isArray(v) && v.length === 2 && v.every(num))).slice(0, 20).map(c => ({ a: c.a, b: c.b, pull: num(c.pull) ? Math.max(0.3, Math.min(1, c.pull)) : 1 }));
     if (!p.cords.length) delete p.cords;
     if (!(p.twin && id(p.twin.id) && num(p.twin.ax))) delete p.twin; else p.twin = { id: p.twin.id, ax: p.twin.ax };
