@@ -3,16 +3,18 @@
 import { PIECE_COLORS, SEAM_COLORS, bounds, dartSeams, edges, tidy, uid } from './pattern.js';
 import { bodice, corset, measures, ring, skirt as skirtBlock, sleeve as sleeveBlock } from './blocks.js';
 
-const isPrincess = d => d.top === 'fitted' && d.shape === 'princess' && (d.sleeve === 'none' || d.cut === 'setin' || !d.cut);
-const hasTop = d => d.top !== 'none' && d.top !== 'corset';
+/** A corset is a close-fitting panelled bodice; with the strapless neckline it has no shoulders at all. */
+const strapless = d => d.top === 'corset' && d.neck === 'strapless';
+const isPrincess = d => (d.top === 'corset' ? !strapless(d) : d.top === 'fitted' && d.shape === 'princess') && (d.sleeve === 'none' || d.cut === 'setin' || !d.cut);
+const hasTop = d => d.top !== 'none' && !strapless(d);
 const CUFFED = ['short', 'elbow', 'long', 'puff', 'head', 'bishop'];
 export const DESIGN_OPTIONS = [
   { key: 'top', label: 'Top', options: [['none', 'No top'], ['fitted', 'Fitted'], ['relaxed', 'Relaxed'], ['corset', 'Corset']] },
   { key: 'shape', label: 'Shaping', show: d => d.top === 'fitted', options: [['darts', 'Bust and waist darts'], ['bust', 'Bust dart only'], ['princess', 'Princess seams']] },
   { key: 'collar', label: 'Collar', show: hasTop, options: [['none', 'No collar'], ['stand', 'Stand'], ['mandarin', 'Mandarin'], ['funnel', 'Funnel']] },
-  { key: 'neck', label: 'Neckline', show: d => hasTop(d) && d.collar === 'none', options: [['round', 'Round'], ['scoop', 'Scoop'], ['v', 'V-neck'], ['square', 'Square'], ['boat', 'Boat'], ['sweetheart', 'Sweetheart']] },
+  { key: 'neck', label: 'Neckline', show: d => d.top !== 'none' && (strapless(d) || d.collar === 'none'), options: [['strapless', 'Strapless', d => d.top === 'corset'], ['round', 'Round'], ['scoop', 'Scoop'], ['v', 'V-neck'], ['square', 'Square'], ['boat', 'Boat'], ['sweetheart', 'Sweetheart']] },
   { key: 'sleeve', label: 'Sleeves', show: hasTop, options: [['none', 'Sleeveless'], ['cap', 'Cap'], ['short', 'Short'], ['elbow', 'Elbow'], ['long', 'Long'], ['puff', 'Puff'], ['head', 'Gathered head'], ['flutter', 'Flutter'], ['flare', 'Flared'], ['bishop', 'Bishop']] },
-  { key: 'cut', label: 'Sleeve cut', show: d => hasTop(d) && d.sleeve !== 'none', options: [['setin', 'Set-in'], ['raglan', 'Raglan'], ['kimono', 'Kimono']] },
+  { key: 'cut', label: 'Sleeve cut', show: d => hasTop(d) && d.top !== 'corset' && d.sleeve !== 'none', options: [['setin', 'Set-in'], ['raglan', 'Raglan'], ['kimono', 'Kimono']] },
   { key: 'cuff', label: 'Cuffs', show: d => hasTop(d) && CUFFED.includes(d.sleeve) && d.cut !== 'kimono', options: [['none', 'No cuff'], ['band', 'Band cuff']] },
   { key: 'toplen', label: 'Top length', show: hasTop, options: [['crop', 'Cropped'], ['waist', 'To the waist'], ['hip', 'To the hip'], ['tunic', 'Tunic'], ['dress', 'Shift dress']] },
   { key: 'skirt', label: 'Skirt', options: [['none', 'No skirt'], ['straight', 'Straight'], ['aline', 'A-line'], ['flared', 'Flared'], ['gathered', 'Gathered'], ['yoke', 'Yoke and gathers'], ['godet', 'Godets'], ['wrap', 'Wrap']] },
@@ -24,13 +26,16 @@ export const shown = (g, d) => (g.show ? g.show(d) : !g.needs || d[g.needs] !== 
 export function validDesign(d) {
   const out = { ...DEFAULT_DESIGN };
   for (const g of DESIGN_OPTIONS) if (d && g.options.some(o => o[0] === d[g.key])) out[g.key] = d[g.key];
+  // a corset is always in panels with set-in sleeves; only a corset can be strapless
+  if (out.top === 'corset') out.cut = 'setin';
+  else if (out.neck === 'strapless') out.neck = 'round';
   return out;
 }
 export function designName(d) {
   const lab = (k, v) => DESIGN_OPTIONS.find(g => g.key === k).options.find(o => o[0] === v)[1];
-  const what = { tunic: 'tunic', dress: 'shift dress' }[d.toplen] || 'top', sl = { head: 'gathered', bishop: 'bishop', flutter: 'flutter' }[d.sleeve] || lab('sleeve', d.sleeve).toLowerCase();
+  const what = { tunic: 'tunic', dress: 'shift dress' }[d.toplen] || (d.top === 'corset' ? 'corset' : 'top'), sl = { head: 'gathered', bishop: 'bishop', flutter: 'flutter' }[d.sleeve] || lab('sleeve', d.sleeve).toLowerCase();
   const neck = d.collar !== 'none' ? `${lab('collar', d.collar).toLowerCase()}-collar` : `${lab('neck', d.neck).replace(/-neck$/, '')} neck`;
-  const top = d.top === 'none' ? '' : d.top === 'corset' ? 'Corset' : `${isPrincess(d) ? 'princess-seam ' : ''}${neck} ${d.sleeve === 'none' ? 'sleeveless' : sl + '-sleeve'} ${what}${d.cuff === 'band' && CUFFED.includes(d.sleeve) && d.cut !== 'kimono' ? ' with cuffs' : ''}`.replace(/(\S+-sleeve)/, d.sleeve !== 'none' && d.cut !== 'setin' ? `${d.cut} $1` : '$1');
+  const top = d.top === 'none' ? '' : strapless(d) ? 'Strapless corset' : `${isPrincess(d) && d.top !== 'corset' ? 'princess-seam ' : ''}${neck} ${d.sleeve === 'none' ? 'sleeveless' : sl + '-sleeve'} ${what}${d.cuff === 'band' && CUFFED.includes(d.sleeve) && d.cut !== 'kimono' ? ' with cuffs' : ''}`.replace(/(\S+-sleeve)/, d.sleeve !== 'none' && d.cut !== 'setin' ? `${d.cut} $1` : '$1');
   const skirt = d.skirt === 'none' ? '' : `${top ? lab('skirtlen', d.skirtlen).toLowerCase() : lab('skirtlen', d.skirtlen)} ${{ yoke: 'yoked', gathered: 'gathered', godet: 'godet', wrap: 'wrap' }[d.skirt] || lab('skirt', d.skirt).toLowerCase()} skirt`;
   return [top, skirt].filter(Boolean).join(' and ').replace(/^(princess-seam) (\w)/, (_, a, c) => `${a} ${c.toLowerCase()}`) || 'Nothing yet';
 }
@@ -123,7 +128,7 @@ export function sketch(d, { figure = false } = {}) {
   let h = '';
   if (figure) h += '<g class="sk-fig"><ellipse cx="0" cy="-17" rx="6" ry="7.6"/>' + both('<path d="M3 -9.800C3 -4 4 -1.500 19 4C24 6 25 12 26 24L30.500 50L33.500 66M21 22L20.500 30C19 36 14.500 38 14.500 43C14.500 50 18.500 54 18 62L13.500 96L11.500 124M0.800 62L3.500 96L5.500 124"/>') + '</g>';
   if (d.skirt !== 'none') { const s = skirtHalf(d); h += both(`<path class="sk-fill" d="${s.outline}L0 ${WAIST}Z"/><path class="sk-line" d="${s.outline}"/>${s.lines.map(l => `<path class="sk-thin" d="${l}"/>`).join('')}`) + s.solo.map(l => `<path class="sk-thin" d="${l}"/>`).join(''); }
-  if (d.top === 'corset') {
+  if (strapless(d)) {
     const o = 'M0 15.5Q4.5 12.5 9 13L14.6 18.5C15 27 13.2 34 13.6 42L15.2 50Q8 52.5 0 56.5';
     h += both(`<path class="sk-fill" d="${o}Z"/><path class="sk-line" d="${o}"/><path class="sk-thin" d="M9 13C9.6 23 6.8 34 7.6 53.2"/>`);
   } else if (d.top !== 'none') {
@@ -141,6 +146,7 @@ export function sketch(d, { figure = false } = {}) {
 /** A small picture of one option: the part of the flat that the option changes. */
 export function thumb(d, key, value) {
   const t = { ...d, [key]: value };
+  if (t.top !== 'corset' && t.neck === 'strapless') t.neck = 'round';
   let box = '-34 -8 68 76';
   if (key === 'neck') { t.sleeve = 'none'; t.skirt = 'none'; t.toplen = 'waist'; box = '-21 -5 42 30'; }
   else if (key === 'collar') { t.sleeve = 'none'; t.skirt = 'none'; t.toplen = 'waist'; box = '-21 -10 42 30'; }
@@ -177,7 +183,7 @@ const made = (name, color, o, extra) => ({ piece: { id: uid('p'), name, color, p
  * hemF, hemB, neck (lists of edges), armhole (lengths for the sleeve draft), hem (where the top ends) }.
  */
 function draftTop(d, m) {
-  if (d.top === 'corset') {
+  if (strapless(d)) {
     const c = corset(m), at = (P, snap, du) => { P.piece.placement = place(snap, { du: r2(du), dv: -r2(bounds(P.piece).y0) }); return P; };
     const CF = at(made('Centre front', PIECE_COLORS[0], c.cf, onFold), 'torso-front', 0), CB = at(made('Centre back', PIECE_COLORS[1], c.cb, onFold), 'torso-back', 0);
     const SFl = at(made('Left side front', PIECE_COLORS[4], c.sf(1)), 'torso-front', c.at.sf), SFr = at(made('Right side front', PIECE_COLORS[4], c.sf(-1)), 'torso-front', -c.at.sf);
@@ -191,7 +197,7 @@ function draftTop(d, m) {
   }
   const cutK = d.sleeve === 'none' ? 'setin' : d.cut, arm0 = Math.max(12, m.armLength - 14);
   const kim = cutK === 'kimono' ? (t => ({ below: arm0 * t, half: 17 - 4 * t }))({ cap: 0.05, short: 0.2, elbow: 0.55, long: 1, flare: 0.75, bishop: 1 }[d.sleeve] ?? 0.2) : null;
-  const b = bodice(m, { easy: d.top === 'relaxed', neck: d.collar !== 'none' ? 'round' : d.neck, length: d.toplen, shape: d.shape, splitNeck: d.collar !== 'none', raglan: cutK === 'raglan', kimono: kim });
+  const b = bodice(m, { easy: d.top === 'relaxed', neck: d.collar !== 'none' ? 'round' : d.neck, length: d.toplen, shape: d.top === 'corset' ? 'princess' : d.shape, close: d.top === 'corset', splitNeck: d.collar !== 'none', raglan: cutK === 'raglan', kimono: kim });
   if (b.panels) {
     const CF = made('Centre front', PIECE_COLORS[0], b.panels.cf, { ...onFold, placement: place('torso-front') }), CB = made('Centre back', PIECE_COLORS[1], b.panels.cb, { ...onFold, placement: place('torso-back') });
     const SFl = seat(made('Left side front', PIECE_COLORS[4], b.panels.sf(1)), 'torso-front'), SFr = seat(made('Right side front', PIECE_COLORS[4], b.panels.sf(-1)), 'torso-front');
@@ -381,7 +387,7 @@ export function draftDesign(d, m) {
   if (d.skirt !== 'none') {
     // a skirt worn with a top that reaches the waist or below hangs from the hem of the top
     // It starts as wide as that hem, unless the hem is at the waist and fits the skirt block's own waist.
-    const hung = top && (d.top === 'corset' || d.toplen !== 'crop'), by = new Map(pieces.map(p => [p.id, p]));
+    const hung = top && (strapless(d) || d.toplen !== 'crop'), by = new Map(pieces.map(p => [p.id, p]));
     const half = hem => hem.reduce((t, e) => t + (edges(by.get(e.p)).find(x => x.id === e.e)?.sew || 0), 0) / 2;
     const qF = hung ? half(top.hemF) : 0, qB = hung ? half(top.hemB) : 0, drop = hung ? Math.max(0, top.hem.drop) : 0;
     const low = hung && (drop > 0.5 || Math.abs(qF - (m.waist / 4 + 0.5)) > 2);

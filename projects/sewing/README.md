@@ -53,7 +53,9 @@ with a gathered panel, godets, or a wrap) and its length. The drafts follow Wini
   unsewn as ease). **Band cuffs** fit set-in and raglan sleeves.
 - **Collars**: stand, mandarin (open at the centre front) and funnel, each a straight band the length of the
   neckline. A collar sets the neckline to round.
-- **Corset**: six panels from above the bust to the high hip with no ease, each as wide at every level as its share
+- **Corset**: a close-fitting bodice in six panels (2 cm of ease round the waist) that takes every bodice option:
+  neckline, collar, set-in sleeves, cuffs and length. With the **Strapless** neckline it is drafted without shoulders:
+  six panels from above the bust to the high hip with no ease, each as wide at every level as its share
   of the body; the seams carry the shaping. It is Calico's own draft, not the book's.
 - **Godets**: a straight skirt with six triangles let into the side seams and into slits in the hem.
   **Wrap**: the A-line back with two front panels that overlap across the middle and are joined at the waist.

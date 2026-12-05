@@ -121,7 +121,8 @@ export function bodice(m0, opt = {}) {
   const fl = lenBelow(sample(frontArm), y2 - H / 4), fu = polyLen(sample(frontArm)) - fl, bl = lenBelow(sample(backArm), y2 - H / 2), bu = polyLen(sample(backArm)) - bl;
 
   // waist shaping (p. 77): 12 cm on the half block for the book's figure, shared out in proportion for any other
-  const need = Math.max(0, half - (m.waist / 2 + 3)), f = easy ? 0 : Math.min(1.25, need / 12);
+  // (opt.close, for a corset: 2 cm of ease round the waist instead of 6)
+  const need = Math.max(0, half - (m.waist / 2 + (opt.close ? 1 : 3))), f = easy ? 0 : Math.min(opt.close ? 1.6 : 1.25, need / 12);
   // opt.shape: 'darts' (bust and waist darts), 'bust' (no waist darts), 'princess' (seams from the shoulder through the bust point)
   const shape = easy ? 'darts' : opt.raglan || opt.kimono ? (opt.shape === 'bust' ? 'bust' : 'darts') : opt.shape || 'darts', wd = shape === 'bust' ? 0 : 1;
   const wDartB = 3.5 * f * wd, wDartF = 4.5 * f * wd, inB = 1.5 * f, inF = 2.5 * f;
