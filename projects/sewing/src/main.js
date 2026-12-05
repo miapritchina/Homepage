@@ -1111,7 +1111,7 @@ async function accountClick(b) {
 
 const menu = $('menu');
 $('hint2d').addEventListener('click', e => { if (e.currentTarget.dataset.text && e.target.closest('button')) toast(e.currentTarget.dataset.text); });
-$('add-piece').addEventListener('click', e => openMenu(e.currentTarget, `<button data-starter="draw">Draw a piece</button><button data-starter="rect">Rectangle…</button><hr>${Object.entries(STARTERS).map(([k, s]) => `<button data-starter="${k}">${s.label}</button>`).join('')}<button data-starter="example">Load example dress</button><hr><button data-starter="svg">Import SVG file…</button><button data-file="import">Open project file…</button><button data-file="export">Export project file</button><button data-file="print">Print pattern (PDF)…</button>`));
+$('add-piece').addEventListener('click', e => openMenu(e.currentTarget, `<button data-starter="draw">Draw a piece</button><button data-starter="rect">Rectangle…</button><button data-starter="circle">Circle…</button><hr>${Object.entries(STARTERS).map(([k, s]) => `<button data-starter="${k}">${s.label}</button>`).join('')}<button data-starter="example">Load example dress</button><hr><button data-starter="svg">Import SVG file…</button><button data-file="import">Open project file…</button><button data-file="export">Export project file</button><button data-file="print">Print pattern (PDF)…</button>`));
 $('pose').addEventListener('click', e => openMenu(e.currentTarget, Object.entries(POSES).map(([k, p]) => `<button data-pose="${k}"${k === app.doc.pose ? ' aria-current="true"' : ''}>${p.label}</button>`).join('')));
 menu.addEventListener('click', async e => {
   const snap = e.target.closest('button')?.dataset.snap, piece = app.piece(app.sel.piece);
@@ -1149,6 +1149,20 @@ menu.addEventListener('click', async e => {
     if (!size || !(size[0] > 0.4 && size[1] > 0.4 && size[0] < 600 && size[1] < 600)) return;
     const [w, h] = size.map(v => Math.round(v * 4) / 4);
     return addPieces([{ id: uid('p'), name: 'Rectangle', pos: { x: 0, y: 0 }, placement: null, pts: [[-w / 2, 0, 'top'], [w / 2, 0, 'side'], [w / 2, h, 'bottom'], [-w / 2, h, 'side']].map(([x, y, en], i) => ({ id: i + 1, x, y, en })), nextPt: 5 }]);
+  }
+  if (k === 'circle') {
+    const inch = app.doc.mannequin.units === 'in', f = inch ? 2.54 : 1, u = inch ? 'in' : 'cm';
+    const dia = await openModal(
+      `<h3>Circle</h3><label class="field"><span>Diameter</span><span class="num"><input name="d" type="number" inputmode="decimal" step="any" min="0.5" required value="${inch ? 16 : 40}"><i>${u}</i></span></label>
+       <div class="row end"><button class="btn" data-cancel>Cancel</button><button class="btn primary">Add piece</button></div>`,
+      m => val(m.querySelector('[name=d]')) * f);
+    if (!(dia > 0.4 && dia < 600)) return;
+    // four quarter arcs; only the top point is a corner, so the whole rim is one edge to sew
+    const r = Math.round(dia * 4) / 8, c = r * 0.5522847, q = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+    return addPieces([{ id: uid('p'), name: 'Circle', pos: { x: 0, y: 0 }, placement: null, nextPt: 5, pts: q.map(([x, y], i) => {
+      const [nx, ny] = q[(i + 1) % 4];
+      return { id: i + 1, x: x * r, y: y * r + r, c: [x * r - y * c, y * r + x * c + r, nx * r + ny * c, ny * r - nx * c + r], ...(i ? { smooth: true } : { en: 'rim' }) };
+    }) }]);
   }
   if (k === 'example') {
     if (app.doc.garment.pieces.length && !await confirmBox('Load the example dress?', 'It replaces the pieces on the table. You can undo this.', 'Load')) return;
