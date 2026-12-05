@@ -124,12 +124,12 @@ function tape(radii) {
 // ---------- the body ----------
 
 /**
- * `armDeg` overrides the pose's arm angle: the garment is put on with the arms down,
- * and `setArm` then moves them, a little at a time, to where the pose wants them.
+ * The body is built standing with the arms down, as a garment is put on;
+ * `setArm` and `setSit` then move it, a little at a time, to where the pose wants it.
  */
-export function buildBody(mIn, poseKey = 'stand', armDeg) {
-  const m = { ...mIn }, pose = POSES[poseKey] || POSES.stand;
-  let armNow = armDeg ?? pose.arm;
+export function buildBody(mIn) {
+  const m = { ...mIn };
+  let armNow = POSES.stand.arm, sitNow = 0;
   m.upperArm = m.upperArm || 0.3 * m.bust;
   m.thigh = m.thigh || 0.59 * m.hip;
   m.shoulderSlope = Math.max(0.5, Math.min(m.shoulderSlope, 0.6 * m.shoulderToBust));
@@ -151,19 +151,19 @@ export function buildBody(mIn, poseKey = 'stand', armDeg) {
   const neckR = m.neck / TAU;
   const L = { yWaist, yHip, yBust, yNeck, yAcr, yArmpit, yUnder, yCrotch, yKnee, yCalf, yChin, yTop, stature: yTop };
 
-  // Sitting: the legs fold forward at the hips and down again at the knees, as on a
-  // flat stool. Everything keeps its height, so the floor comes up to meet the feet.
+  // Sitting: the legs fold forward at the hips and down again at the knees, as on a flat stool. Everything keeps
+  // its height, so the floor comes up to meet the feet. `sitNow` runs from 0, standing, to 1, sat down.
   const yPivot = yCrotch + 4, thighLen = yPivot - yKnee, sitR = (m.thigh || 0.59 * m.hip) / TAU;
-  const floorY = pose.sit ? yPivot - yKnee : 0;
   const seatY = yPivot - sitR - 1.4;
-  /** Where a point of the standing body (or of cloth laid on it) goes in this pose. */
-  const bend = pose.sit ? p => {
-    const y = p[1], z = p[2];
-    if (y >= yPivot) return p;
-    if (y >= yKnee) { p[1] = yPivot + z; p[2] = yPivot - y; }
-    else { p[1] = y + floorY; p[2] = z + thighLen; }
+  let floorY = 0, seat = null;
+  /** Where a point of the standing body goes when the legs are folded this far. */
+  const bend = p => {
+    if (!sitNow || p[1] >= yPivot) return p;
+    const a = sitNow * Math.PI / 2, c = Math.cos(a), sn = Math.sin(a), y = p[1], z = p[2];
+    if (y >= yKnee) { const d = yPivot - y; p[1] = yPivot - d * c + z * sn; p[2] = d * sn + z * c; }
+    else { p[1] = y + thighLen * (1 - c); p[2] = z + thighLen * sn; }
     return p;
-  } : p => p;
+  };
 
   // Bust shaping: two soft bumps on the front of the chest ring.
   const under = Math.max(m.bust - 11, m.waist * 0.92);
@@ -210,14 +210,14 @@ export function buildBody(mIn, poseKey = 'stand', armDeg) {
   // Torso table.
   const capH = 7, yBot = yCrotch - capH;
   const rows = Math.max(4, Math.ceil((yNeck - yBot) / DY) + 1);
-  const table = new Float32Array(rows * NT);
+  const table = new Float32Array(rows * NT), flat = []; // flat: the rows that are sat flat on the stool
   for (let i = 0; i < rows; i++) {
     const y = Math.min(yNeck, yBot + i * DY);
     let k = 1;
     if (y < yCrotch) { const t = (yCrotch - y) / capH; k = Math.max(0.04, Math.sqrt(Math.max(0, 1 - t * t))); }
-    if (pose.sit && y < seatY + 1) k = 0.04; // sat flat on the stool
     const a = fa(y) * k, bf = fbf(y) * k, bb = fbb(y) * k, n = fn(y);
     for (let j = 0; j < NT; j++) { const th = j / NT * TAU; table[i * NT + j] = superR(th, a, bf, bb, n) + bump(th, y) * k; }
+    if (y < seatY + 1) flat.push({ i, stand: table.slice(i * NT, i * NT + NT), k: 0.04 / k });
   }
   const torso = { table, rows, yBot, yTop: yNeck };
   const rowAt = y => Math.max(0, Math.min(rows - 1, Math.round((y - yBot) / DY)));
@@ -237,7 +237,7 @@ export function buildBody(mIn, poseKey = 'stand', armDeg) {
   const sides = [1, -1];
   for (const s of sides) {
     // Leg
-    const lx = Math.max(thighR * 0.8, aHip * 0.97 - thighR), fx = Math.max(6, lx * 0.9);
+    const lx = Math.max(thighR * 0.8, aHip * 0.97 - thighR), fx = Math.max(6, lx * 0.9), fk = Math.max(0.85, Math.min(1.2, yTop / 168));
     limbs.push({
       name: s > 0 ? 'legL' : 'legR', cap: [false, false], keys: [
         [s * lx, yCrotch + 7, -0.5, thighR * 0.98],
@@ -252,34 +252,42 @@ export function buildBody(mIn, poseKey = 'stand', armDeg) {
         [s * fx, 3.4, 0.3, ankleR * 0.95],
       ],
     });
-    limbs.push({ name: 'foot', ref: [0, 1, 0], cap: [true, true], keys: [[s * fx, 3.3, -3, 3.2], [s * fx, 3.0, 5, 3.0], [s * (fx + 0.6), 2.3, 14, 2.2]] });
-    // Arm
-    limbs.push({ name: s > 0 ? 'armL' : 'armR', cap: [true, true], ...armAt(s, armNow) });
+    // Foot: heel, instep, arch, ball and toes, each an oval (width, height) so the sole lies flat and the toes fan out.
+    const F = (dx, y, z, r, sx, sz) => [s * (fx + dx), y * fk, z * fk, r * fk, sx, sz];
+    limbs.push({ name: 'foot', ref: [0, 1, 0], cap: [true, true], keys: [
+      F(0, 2.7, -4.2, 2.3, 1, 1.1), F(0, 3.3, -1.5, 3.1, 0.95, 1.06), F(0.1, 3.7, 2.5, 3.3, 1, 1.1), F(0.3, 2.9, 6.5, 3, 1.12, 0.95),
+      F(0.6, 2.1, 10.5, 2.9, 1.42, 0.7), F(0.9, 1.5, 14.2, 2.2, 1.6, 0.64), F(1.1, 1.2, 16.3, 1.3, 1.9, 0.8)] });
+    // Arm, and a thumb that is only drawn: cloth does not catch on it.
+    const arm = armAt(s, armNow);
+    limbs.push({ name: s > 0 ? 'armL' : 'armR', side: s, cap: [true, true], keys: arm.keys, axis: arm.axis });
+    limbs.push({ name: 'thumb', side: s, soft: true, cap: [true, true], keys: arm.thumb });
   }
   function armAt(s, deg) {
     const ang = deg * Math.PI / 180, sx = m.shoulderWidth / 2 - upperR * 0.85, sy = yAcr - upperR * 0.75;
     const dir = [s * Math.sin(ang), -Math.cos(ang), 0];
     const at = (d, fz = 0) => [s * sx + dir[0] * d, sy + dir[1] * d, fz];
-    const A = m.armLength, H = m.handLength;
+    const A = m.armLength, H = m.handLength, W = wristR;
+    // The hand is a flat oval, thin through the palm and wide across it, tapering to the fingertips.
+    const hand = (f, fz, r, sx, sz) => [...at(A + H * f, fz), W * r, sx, sz];
+    const th = (f, fz, r) => [...at(A + H * f, fz), W * r, 0.85, 1];
     return {
       keys: [
-        [...at(0), upperR * 1.08],
-        [...at(A * 0.22, 0), upperR],
-        [...at(A * 0.5, 0.3), upperR * 0.82],
-        [...at(A * 0.57, 0.8), upperR * 0.8],
-        [...at(A * 0.68, 1.5), upperR * 0.8],
-        [...at(A * 0.97, 3.2), wristR],
-        [...at(A + H * 0.35, 4.2), wristR * 1.25],
-        [...at(A + H * 0.85, 5.2), wristR * 0.9],
+        [...at(0), upperR * 1.08, 1, 1],
+        [...at(A * 0.22, 0), upperR, 1, 1],
+        [...at(A * 0.5, 0.3), upperR * 0.82, 1, 1],
+        [...at(A * 0.57, 0.8), upperR * 0.8, 1, 1],
+        [...at(A * 0.68, 1.5), upperR * 0.8, 1, 1],
+        [...at(A * 0.97, 3.2), W, 0.85, 1.05],
+        hand(0.2, 3.7, 1.12, 0.66, 1.2),
+        hand(0.45, 4.3, 1.2, 0.58, 1.28),
+        hand(0.72, 5.1, 1, 0.5, 1.2),
+        hand(0.9, 5.8, 0.72, 0.5, 1.1),
       ],
+      thumb: [th(0.1, 3.5 + W * 0.5, 0.5), th(0.28, 4 + W * 1.25, 0.46), th(0.44, 4.5 + W * 1.5, 0.36)],
       axis: { top: at(0), bottom: at(A, 3.2), out: [s * Math.cos(ang), Math.sin(ang), 0], r: upperR * 1.08 },
     };
   }
-  if (pose.sit) for (const limb of limbs) if (limb.name === 'legL' || limb.name === 'legR' || limb.name === 'foot') {
-    for (const k of limb.keys) { const q = bend([k[0], k[1], k[2]]); k[1] = q[1]; k[2] = q[2]; }
-    if (limb.name === 'foot') limb.ref = [0, 1, 0];
-  }
-  const seat = pose.sit ? { y: seatY, cx: 0, cz: thighLen * 0.3, r: aHip + 7 } : null;
+  for (const limb of limbs) if (limb.name === 'legL' || limb.name === 'legR' || limb.name === 'foot') limb.base = limb.keys.map(k => k.slice());
   limbs.push({ name: 'neck', cap: [false, false], keys: [[0, yNeck - 3, -0.6, neckR * 1.08], [0, yNeck + 1, -0.2, neckR], [0, yChin + 3, 0.6, neckR * 0.98]] });
   // Head: an egg, a little narrower at the chin.
   const headR = m.head / TAU, headH = yTop - yChin + 1.5, headKeys = [];
@@ -292,9 +300,12 @@ export function buildBody(mIn, poseKey = 'stand', armDeg) {
   // Capsules for collision, sampled along each limb.
   const caps = [];
   for (const limb of limbs) {
-    const smp = sampleLimb(limb.keys, limb.name === 'foot' || limb.name === 'neck' ? 3 : limb.name === 'head' ? 7 : 9);
-    limb.samples = sampleLimb(limb.keys, 26);
+    limb.fine = limb.soft ? 8 : limb.name === 'foot' ? 16 : 26;
+    limb.samples = sampleLimb(limb.keys, limb.fine);
     limb.cap0 = caps.length;
+    if (limb.soft) continue;
+    limb.nc = limb.name === 'neck' ? 3 : limb.name === 'foot' ? 5 : limb.name === 'head' ? 7 : limb.base ? 15 : 9; // legs: enough to follow a bent knee
+    const smp = sampleLimb(limb.keys, limb.nc);
     for (let i = 0; i < smp.length - 1; i++) caps.push(makeCapsule(smp[i], smp[i + 1]));
   }
   const capData = new Float32Array(caps.length * 14);
@@ -302,13 +313,36 @@ export function buildBody(mIn, poseKey = 'stand', armDeg) {
   /** Move the arms to an angle; cloth already on the body is carried along by the next `resolve`. */
   let moving = false;
   function setArm(deg) {
-    moving = Math.abs(deg - armNow) > 1e-6; armNow = deg;
-    for (const limb of limbs) if (limb.name === 'armL' || limb.name === 'armR') {
-      Object.assign(limb, armAt(limb.name === 'armL' ? 1 : -1, deg));
-      const smp = sampleLimb(limb.keys, 9);
+    moving = Math.abs(deg - armNow) > 1e-6;
+    if (!moving) return;
+    armNow = deg;
+    for (const limb of limbs) if (limb.side) {
+      const a = armAt(limb.side, deg);
       limb.samples = null; // drawn only now and then: sampled again when the body is next shown
+      if (limb.soft) { limb.keys = a.thumb; continue; }
+      limb.keys = a.keys; limb.axis = a.axis;
+      const smp = sampleLimb(limb.keys, limb.nc);
       for (let i = 0; i < smp.length - 1; i++) capData.set(makeCapsule(smp[i], smp[i + 1]), (limb.cap0 + i) * 14);
     }
+  }
+  /**
+   * Fold the legs: 0 is standing, 1 is sat on the stool. The stool stands where the body will come down on it, so on
+   * the way it comes up from behind and below, as the floor does from below.
+   */
+  function setSit(t) {
+    t = Math.max(0, Math.min(1, t));
+    if (t === sitNow) return;
+    sitNow = t;
+    const a = t * Math.PI / 2;
+    floorY = thighLen * (1 - Math.cos(a));
+    for (const limb of limbs) if (limb.base) {
+      limb.keys = limb.base.map(k => bend(k.slice()));
+      limb.samples = null;
+      const smp = sampleLimb(limb.keys, limb.nc);
+      for (let i = 0; i < smp.length - 1; i++) capData.set(makeCapsule(smp[i], smp[i + 1]), (limb.cap0 + i) * 14);
+    }
+    for (const f of flat) for (let j = 0; j < NT; j++) table[f.i * NT + j] = f.stand[j] * (1 + (f.k - 1) * t);
+    seat = t > 0 ? { y: seatY - (thighLen - floorY), cx: 0, cz: thighLen * (Math.sin(a) - 0.7), r: aHip + 7 } : null;
   }
 
   /**
@@ -323,7 +357,7 @@ export function buildBody(mIn, poseKey = 'stand', armDeg) {
       let x = pos[o], y = pos[o + 1], z = pos[o + 2];
       let nx = 0, ny = 0, nz = 0, depth = 0, hit = -1;
       if (y < floorY + margin) { depth = floorY + margin - y; y = floorY + margin; ny = 1; }
-      if (seat && y < seatY + margin && y > seatY - 3 && (x - seat.cx) ** 2 + (z - seat.cz) ** 2 < seat.r * seat.r) { depth = seatY + margin - y; y = seatY + margin; nx = 0; ny = 1; nz = 0; }
+      if (seat && y < seat.y + margin && y > seat.y - 3 && (x - seat.cx) ** 2 + (z - seat.cz) ** 2 < seat.r * seat.r) { depth = seat.y + margin - y; y = seat.y + margin; nx = 0; ny = 1; nz = 0; }
       // Torso
       if (y > yBot - margin && y < yNeck) {
         const rho = Math.hypot(x, z);
@@ -463,18 +497,6 @@ export function buildBody(mIn, poseKey = 'stand', armDeg) {
   flatSnap('flat-waist', 'Flat round the waist', yWaist, wWaist / 2);
   flatSnap('flat-hips', 'Flat round the hips', yHip, wHip / 2);
 
-  if (pose.sit) for (const sn of snaps) if (sn.kind === 'torso' || sn.id.startsWith('leg-')) {
-    const tip = bend(add(sn.pos, sn.normal)); sn.pos = bend(sn.pos.slice()); sn.normal = norm(sub(tip, sn.pos));
-  }
-  /** Cloth laid on the standing body follows the legs, and is lifted onto the stool where it would be under it. */
-  const posed = (sn, f) => {
-    if (!pose.sit || sn.id.startsWith('arm-') || sn.id.startsWith('neck-') || sn.kind === 'flat') return f;
-    return (u, v, out) => {
-      bend(f(u, v, out));
-      if (out[1] < seatY + 0.7 && out[1] > seatY - 14 && (out[0] - seat.cx) ** 2 + (out[2] - seat.cz) ** 2 < seat.r * seat.r) out[1] = seatY + 0.7;
-      return out;
-    };
-  };
 
   /**
    * Returns a function mapping a flat point (u to the viewer's right, v up, both in cm,
@@ -493,7 +515,7 @@ export function buildBody(mIn, poseKey = 'stand', armDeg) {
       // arc position of the anchor angle
       const s0 = sn.theta / TAU * NT;
       const sA = env.s[Math.floor(s0)] + (env.s[Math.min(NT, Math.floor(s0) + 1)] - env.s[Math.floor(s0)]) * (s0 - Math.floor(s0));
-      return posed(sn, (u, v, out) => {
+      return ((u, v, out) => {
         let s = (sA - u) % env.total; if (s < 0) s += env.total;
         let lo = 0, hi = NT; while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (env.s[mid] <= s) lo = mid; else hi = mid; }
         const t = (s - env.s[lo]) / Math.max(1e-6, env.s[hi] - env.s[lo]);
@@ -502,7 +524,7 @@ export function buildBody(mIn, poseKey = 'stand', armDeg) {
       });
     }
     const R = sn.r + offset, mid = sn.center ? -(vMin + vMax) / 2 : 0;
-    return posed(sn, (u, v, out) => {
+    return ((u, v, out) => {
       const phi = u / R, c = Math.cos(phi) * R, s = Math.sin(phi) * R, h = v + mid;
       out[0] = sn.top[0] + sn.up[0] * h + sn.out[0] * c + sn.right[0] * s;
       out[1] = sn.top[1] + sn.up[1] * h + sn.out[1] * c + sn.right[1] * s;
@@ -511,7 +533,7 @@ export function buildBody(mIn, poseKey = 'stand', armDeg) {
     });
   }
 
-  return { m, L, pose: POSES[poseKey] ? poseKey : 'stand', floorY, seat, torso, limbs, snaps, resolve, resolveLinks, wrapper, setArm, get arm() { return armNow; }, tapeAt, frontShare, geometry: () => { for (const limb of limbs) limb.samples ||= sampleLimb(limb.keys, 26); return buildGeometry(torso, limbs); } };
+  return { m, L, get floorY() { return floorY; }, get seat() { return seat; }, torso, limbs, snaps, resolve, resolveLinks, wrapper, setArm, setSit, get arm() { return armNow; }, get sit() { return sitNow; }, tapeAt, frontShare, geometry: () => { for (const limb of limbs) limb.samples ||= sampleLimb(limb.keys, limb.fine); return buildGeometry(torso, limbs); } };
 }
 
 // ---------- vectors ----------
@@ -526,7 +548,7 @@ const lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a
 function sampleLimb(keys, n) {
   const t = [0];
   for (let i = 1; i < keys.length; i++) t.push(t[i - 1] + Math.hypot(keys[i][0] - keys[i - 1][0], keys[i][1] - keys[i - 1][1], keys[i][2] - keys[i - 1][2]));
-  const f = [0, 1, 2, 3].map(c => pchip(t, keys.map(k => k[c])));
+  const f = keys[0].map((_, c) => pchip(t, keys.map(k => k[c])));
   const out = [];
   for (let i = 0; i < n; i++) { const s = t[t.length - 1] * i / (n - 1); out.push(f.map(g => g(s))); }
   return out;
@@ -562,13 +584,13 @@ function buildGeometry(torso, limbs) {
   for (const limb of limbs) {
     const s = limb.samples.map(p => p.slice()), n0 = s.length;
     const tangent = i => norm(sub(s[Math.min(n0 - 1, i + 1)], s[Math.max(0, i - 1)]));
-    const rings = s.map((p, i) => ({ c: p, r: p[3], t: tangent(i) }));
-    const capRings = (p, t, sign) => [1, 2, 3, 4, 5].map(k => { const a = k / 5 * Math.PI / 2; return { c: add(p, scale(t, sign * p[3] * Math.sin(a))), r: p[3] * Math.max(0.02, Math.cos(a)), t }; });
+    const rings = s.map((p, i) => ({ c: p, r: p[3], sx: p[4] ?? 1, sz: p[5] ?? 1, t: tangent(i) }));
+    const capRings = (p, t, sign) => [1, 2, 3, 4, 5].map(k => { const a = k / 5 * Math.PI / 2; return { c: add(p, scale(t, sign * p[3] * Math.sin(a))), r: p[3] * Math.max(0.02, Math.cos(a)), sx: p[4] ?? 1, sz: p[5] ?? 1, t }; });
     const all = [...(limb.cap[0] ? capRings(s[0], rings[0].t, -1).reverse() : []), ...rings, ...(limb.cap[1] ? capRings(s[n0 - 1], rings[n0 - 1].t, 1) : [])];
     const ref = limb.ref || [0, 0, 1];
     grid(all.length, RS, (i, j) => {
       const g = all[i], ex = norm(cross(ref, g.t)), ez = cross(g.t, ex), a = j / RS * TAU;
-      return add(g.c, add(scale(ex, g.r * Math.cos(a)), scale(ez, g.r * Math.sin(a))));
+      return add(g.c, add(scale(ex, g.r * g.sx * Math.cos(a)), scale(ez, g.r * g.sz * Math.sin(a))));
     });
   }
   const geo = new THREE.BufferGeometry();

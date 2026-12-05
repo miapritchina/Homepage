@@ -201,7 +201,10 @@ export class Cloth {
     this.napeAt = nb ? [nb.top[0] + nb.out[0] * (nb.r + 0.6), nb.top[1] - 2, nb.top[2] + nb.out[2] * (nb.r + 0.6)] : null;
     this.napeSide = nb ? Array.from(asm.nape, i => { const x = asm.pos[i * 3] - nb.top[0]; return { way: [nb.top[0] + (x < 0 ? -1 : 1) * (nb.r + 2.5), nb.top[1] - 1, nb.top[2]], there: false }; }) : [];
     if (nb) for (const i of asm.nape) this.inv[i] = 0;
-    this.substeps = n > 5000 ? 8 : 12;
+    // `fine` substeps make up a frame. A device that cannot keep up takes fewer of them (`substeps`), each as long as
+    // before: the drape then runs in slow motion, but it is the same drape. Longer steps instead would make the
+    // cloth more elastic and less grippy, and a slippery top slid off the shoulders.
+    this.fine = this.substeps = n > 5000 ? 8 : 12;
     this.crimp();
   }
 
@@ -227,7 +230,7 @@ export class Cloth {
 
   step(frameDt = 1 / 60) {
     const { pos, prev, vel, inv, n, fabric } = this, { stretch, bend, ties, seamPairs } = this.asm;
-    const dt = Math.min(frameDt, 1 / 30) / this.substeps, idt2 = 1 / (dt * dt);
+    const dt = Math.min(frameDt, 1 / 30) / this.fine, idt2 = 1 / (dt * dt);
     const aS = fabric.stretch * idt2, aB = fabric.bend * idt2;
     const drag = Math.max(0, 1 - fabric.drag * dt), vmax = 260;
     for (let s = 0; s < this.substeps; s++) {

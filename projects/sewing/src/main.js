@@ -1145,9 +1145,7 @@ menu.addEventListener('click', async e => {
   if (pose) {
     closeMenu();
     if (pose === app.doc.pose) return;
-    const was = view3d.draped;
     app.doc.pose = pose; autosave.save(app.doc); render();
-    if (was) toast('The body moved, so the drape starts again. Press Simulate.');
     return;
   }
   const k = e.target.closest('button')?.dataset.starter; if (!k) return;

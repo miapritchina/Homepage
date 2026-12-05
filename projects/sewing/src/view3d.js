@@ -120,11 +120,11 @@ export function createView3D(app, { canvas }) {
   }
 
   function frame(first) {
-    const h = body.L.stature, old = controls.target.y / 0.53;
+    const h = body.L.stature, old = (controls.target.y - lift) / 0.53;
     // keep the viewing angle, and step back or forward as the body gets taller or shorter
-    if (first) camera.position.set(60, h * 0.62, h * 2.25);
-    else camera.position.sub(controls.target).multiplyScalar(h / old).add(v3.set(0, h * 0.53, 0));
-    controls.target.set(0, h * 0.53, 0);
+    if (first) camera.position.set(60, h * 0.62 + lift, h * 2.25);
+    else camera.position.sub(controls.target).multiplyScalar(h / old).add(v3.set(0, h * 0.53 + lift, 0));
+    controls.target.set(0, h * 0.53 + lift, 0);
     controls.update(); dirty = true;
   }
 
@@ -194,35 +194,53 @@ export function createView3D(app, { canvas }) {
     dirty = true;
   }
 
-  // A garment with the arms out or up is put on with the arms down, as it would be in life: the pieces are laid
-  // on that body, sewn and left to settle, and only then do the arms move to the pose and take the cloth with them.
-  // Until it is draped the mannequin stands with the arms down, and the pieces are laid on it like that.
-  const DRESS_ARM = POSES.stand.arm, SETTLE = 3, ARM_SPEED = 36;
-  let armShown = DRESS_ARM, told = false;
-  const armGoal = () => POSES[body.pose].arm;
-  const showBody = () => { armShown = body.arm; bodyMesh.geometry.dispose(); bodyMesh.geometry = body.geometry(); dirty = true; };
-  /** Arms down to be dressed; a bare mannequin simply stands in its pose. */
-  function armsReady() { body.setArm(asm && asm.count ? DRESS_ARM : armGoal()); body.setArm(body.arm); if (body.arm !== armShown) showBody(); }
+  // A garment is put on standing with the arms down, as it would be in life: the pieces are laid on that body, sewn
+  // and left to settle, and only then does the body move to its pose and take the cloth with it. Changing the pose
+  // of a draped garment moves the body on from where it is, cloth and all. Until it is draped the dressed mannequin
+  // stands with the arms down; a bare one shows its pose at once.
+  const DRESS = { arm: POSES.stand.arm, sit: 0 }, SETTLE = 3, ARM_SPEED = 36, SIT_TIME = 3.5;
+  let shown = '', told = false, move = null, lift = 0, poseKey = '';
+  const goal = () => { const p = POSES[app.doc.pose] || POSES.stand; return { arm: p.arm, sit: p.sit ? 1 : 0 }; };
+  const stance = () => body.arm + '/' + body.sit;
+  function showBody() {
+    shown = stance(); bodyMesh.geometry.dispose(); bodyMesh.geometry = body.geometry();
+    // the body keeps its height as it sits and the floor comes up under it: the camera rides with the floor, so it is the body that is seen to come down
+    const d = body.floorY - lift; lift = body.floorY; camera.position.y += d; controls.target.y += d;
+    floor.position.y = body.floorY - 0.05;
+    seatMesh.visible = !!body.seat;
+    if (body.seat) { seatMesh.scale.set(body.seat.r, 1.6, body.seat.r); seatMesh.position.set(body.seat.cx, body.seat.y - 0.8, body.seat.cz); }
+    dirty = true;
+  }
+  function setStance(g) { body.setArm(g.arm); body.setArm(g.arm); body.setSit(g.sit); if (stance() !== shown) showBody(); }
+  /** Ready to be dressed; a bare mannequin simply takes its pose. */
+  function armsReady() { move = null; setStance(asm && asm.count ? DRESS : goal()); }
   function startCloth() {
     armsReady();
     cloth = new Cloth(asm, body, app.doc.garment.fabric);
-    if (armGoal() !== DRESS_ARM) { cloth.before = moveArms; if (!told) { told = true; app.onSimState('The garment goes on with the arms down. They lift once it is sewn.'); } }
+    cloth.before = movePose;
+    startMove(SETTLE);
+    if (move && !told) { told = true; app.onSimState('The garment goes on standing, with the arms down. The body takes its pose once it is sewn.'); }
   }
-  function moveArms(time) {
-    const goal = armGoal(), span = Math.abs(goal - DRESS_ARM) / ARM_SPEED, t = Math.max(0, Math.min(1, (time - SETTLE) / span));
-    body.setArm(DRESS_ARM + (goal - DRESS_ARM) * t * t * (3 - 2 * t));
+  /** From where the body is now to the pose, starting at this time on the cloth's clock. */
+  function startMove(at) {
+    const to = goal(), from = { arm: body.arm, sit: body.sit };
+    const span = Math.max(Math.abs(to.arm - from.arm) / ARM_SPEED, Math.abs(to.sit - from.sit) * SIT_TIME);
+    move = span > 0 ? { from, to, at, span } : null;
+  }
+  function movePose(time) {
+    if (!move) return body.setArm(body.arm);
+    const t = Math.max(0, Math.min(1, (time - move.at) / move.span)), k = t * t * (3 - 2 * t);
+    body.setArm(move.from.arm + (move.to.arm - move.from.arm) * k);
+    body.setSit(move.from.sit + (move.to.sit - move.from.sit) * k);
   }
 
   /** Bring the scene in line with the document. Cheap when nothing relevant changed. */
   function sync() {
-    const g = app.doc.garment, bk = JSON.stringify([app.doc.mannequin.m, app.doc.pose]);
+    const g = app.doc.garment, bk = JSON.stringify(app.doc.mannequin.m);
     let rebuilt = false;
     if (bk !== bodyKey) {
       const first = !body;
-      body = buildBody(app.doc.mannequin.m, app.doc.pose, DRESS_ARM); bodyKey = bk; app.body = body;
-      floor.position.y = body.floorY - 0.05;
-      seatMesh.visible = !!body.seat;
-      if (body.seat) { seatMesh.scale.set(body.seat.r, 1.6, body.seat.r); seatMesh.position.set(body.seat.cx, body.seat.y - 0.8, body.seat.cz); }
+      body = buildBody(app.doc.mannequin.m); bodyKey = bk; app.body = body;
       showBody();
       frame(first); rebuilt = true;
     }
@@ -232,6 +250,10 @@ export function createView3D(app, { canvas }) {
       running = false; cloth = null;
       asm = assemble(g, body, app.meshSize, meshCache); armsReady();
       buildParts(); pushPositions(); if (tight) paintTight();
+    }
+    if (poseKey !== app.doc.pose) {
+      poseKey = app.doc.pose;
+      if (cloth) { startMove(cloth.time); running = true; } else armsReady();
     }
     if (lookKey !== g.fabric) { lookKey = g.fabric; for (const p of parts) look(p.mesh.material); }
     for (const p of parts) { p.mesh.material.emissive.set(p.id === app.sel.piece ? 0x2c0f0a : 0x000000); }
@@ -253,8 +275,8 @@ export function createView3D(app, { canvas }) {
     if (running && cloth) {
       const t0 = performance.now();
       let ok = false;
-      try { ok = cloth.step(dt); if (body.arm !== armShown) showBody(); } catch (err) { running = false; cloth = null; app.onSimError(err); return; }
-      if (!ok) { running = false; app.onSimState('The drape became unstable and was reset. Try moving the pieces closer to the body.'); }
+      try { ok = cloth.step(dt); if (stance() !== shown) showBody(); } catch (err) { running = false; cloth = null; app.onSimError(err); return; }
+      if (!ok) { running = false; armsReady(); startMove(SETTLE); app.onSimState('The drape became unstable and was reset. Try moving the pieces closer to the body.'); }
       pushPositions();
       // If the device cannot keep up, trade some accuracy for smoothness.
       slow = performance.now() - t0 > 24 ? slow + 1 : 0;
@@ -277,6 +299,6 @@ export function createView3D(app, { canvas }) {
     get tight() { return tight; },
     setTight(on) { tight = !!on; paintTight(); },
     seamGap: () => cloth ? cloth.seamGap() : null,
-    debug: () => ({ camera, scene, body, dress: body, asm, cloth }),
+    debug: () => ({ camera, controls, scene, body, dress: body, asm, cloth }),
   };
 }

@@ -243,10 +243,22 @@ sheet; it comes out at about 150 cm from the lengths above. The curved lengths
 
 ## Poses
 
-A garment is put on with the arms down, whatever the pose: the pieces are laid on that body, sewn and left to settle
-for three seconds, and only then do the arms move out or up, taking the cloth with them. Laying sleeves straight onto
-raised arms left them far from their armholes, and the seams tore holes on the way in. Until it is draped, the dressed
-mannequin therefore stands with its arms down; a bare one shows the pose at once. Sitting is still laid on directly.
+A garment is put on standing with the arms down, whatever the pose: the pieces are laid on that body, sewn and left
+to settle for three seconds, and only then does the body move to its pose, taking the cloth with it. Laying sleeves
+straight onto raised arms left them far from their armholes, and the seams tore holes on the way in. Until it is
+draped, the dressed mannequin therefore stands with its arms down; a bare one shows the pose at once.
+
+Choosing another pose for a draped garment does not start the drape again. The body moves on from where it is (the
+arms swing, the legs fold at the hips and knees or straighten) and the cloth is carried along; a paused drape starts
+running again to do it. Sitting, the body keeps its height and the floor and the stool come up to it; the camera
+rides with the floor, so what is seen is the body coming down onto the stool.
+
+The body's collision shape is a table of rings for the torso and chains of capsules for the limbs. Hands and feet
+are drawn with oval rings (a flat palm, a sole that lies on the floor) around the same capsules; the thumb is drawn
+only, so cuffs do not catch on it.
+
+A device that cannot keep up runs the drape in slow motion: it takes fewer steps a frame, each as long as before.
+Taking longer steps instead made the cloth more elastic and less grippy, and a slippery top slid off the shoulders.
 
 Where an edge runs on past a dart, the dart's mouth is no part of the edge's length when the two sides of a seam are
 matched; counting it made the side seams of every darted bodice pucker.
