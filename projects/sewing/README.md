@@ -54,7 +54,7 @@ and blending, flow through, cut and spread, pivot.
 | Truing a dart | Tap a dart point; when its arms differ, **True dart**. |
 | Truing a seam | Sew tool, tap the seam: both lengths and the ease between them are shown. |
 | Blending, flow through | Tap a corner point, **Blend**. |
-| Half block, cut on the fold | Tap the centre front or back edge, **Unfold (on the fold)**; or tap a whole piece, **On the fold**. The fold line is drawn dash-dot, and reshaping either half reshapes the other. **Unlink fold** frees them. |
+| Half block, cut on the fold | Tap the centre front or back edge, **Unfold (on the fold)**; or tap a whole piece, **On the fold**. The fold line can be at any angle; it is drawn dash-dot, and reshaping either half reshapes the other. **Unlink fold** frees them. |
 
 - **Move an edge**: drag an edge and all of it moves (lengthen a hem, widen a side).
   Small sideways wobbles are ignored, so it moves straight. Edge lengths are shown.

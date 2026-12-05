@@ -591,17 +591,21 @@ function act(name, target) {
     case 'dart-true': trueDart(ring, dartStart(ring, app.sel.pt)); return app.commit();
     case 'unfold': {
       const ed = edgeAt(piece, 0, app.sel.seg)?.edge; if (!ed) return;
-      const a = piece.pts[ed.from], b = piece.pts[ed.to], c = reflected(piece, a, b);
+      const a = piece.pts[ed.from], b = piece.pts[ed.to];
+      // the half that was drawn is the one the other follows first
+      let far = 0; for (const q of piece.pts) { const d = (q.x - a.x) * (b.y - a.y) - (q.y - a.y) * (b.x - a.x); if (Math.abs(d) > Math.abs(far)) far = d; }
+      const drawn = far > 0 ? 1 : -1, c = reflected(piece, a, b);
       c.pos = { ...piece.pos }; c.placement = null;
       g.pieces.push(c); copyOwnSeams(piece, c);
       const r = gluePieces(g, piece, ed.id, c, ed.id);
       if (typeof r === 'string') { g.pieces = g.pieces.filter(x => x !== c); pruneSeams(); toast(r); return render(); }
       // where the outline runs straight across the fold line, the two halves of an edge become one edge
       for (const id of [a.id, b.id]) blendCorner(g, piece, id);
-      const live = Math.abs(a.x - b.x) < 0.05;
-      if (live) piece.fold = { ax: a.x, side: -1 };
+      const fl = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+      piece.fold = { p: [a.x, a.y], u: [(b.x - a.x) / fl, (b.y - a.y) / fl], side: -1 };
+      piece.fold.side = drawn;
       app.sel.seg = app.sel.pt = null; pruneSeams(); app.commit();
-      return toast(live ? 'Unfolded on the fold: reshape either half and the other follows.' : 'Unfolded: the piece is now both halves, mirrored on that line.');
+      return toast('Unfolded on the fold: reshape either half and the other follows.');
     }
     case 'seg-lock': {
       const ed = edgeAt(piece, 0, app.sel.seg)?.edge; if (!ed) return;
@@ -932,7 +936,9 @@ function validGarment(g) {
     p.cords = (Array.isArray(p.cords) ? p.cords : []).filter(c => c && [c.a, c.b].every(v => Array.isArray(v) && v.length === 2 && v.every(num))).slice(0, 20).map(c => ({ a: c.a, b: c.b, pull: num(c.pull) ? Math.max(0.3, Math.min(1, c.pull)) : 1 }));
     if (!p.cords.length) delete p.cords;
     if (!(p.twin && id(p.twin.id) && num(p.twin.ax))) delete p.twin; else p.twin = { id: p.twin.id, ax: p.twin.ax };
-    if (!(p.fold && num(p.fold.ax))) delete p.fold; else p.fold = { ax: p.fold.ax, side: p.fold.side === 1 ? 1 : -1 };
+    { const fo = p.fold, sd = fo && fo.side === 1 ? 1 : -1, v2 = v => Array.isArray(v) && v.length === 2 && v.every(num);
+      if (fo && v2(fo.p) && v2(fo.u) && Math.abs(Math.hypot(fo.u[0], fo.u[1]) - 1) < 0.01) p.fold = { p: fo.p, u: fo.u, side: sd };
+      else if (fo && num(fo.ax)) p.fold = { ax: fo.ax, side: sd }; else delete p.fold; }
     p.name = String(p.name || 'Piece').slice(0, 60); p.color = colour(p.color) || PIECE_COLORS[0];
     p.nextPt = Math.max(...all.map(q => q.id)) + 1;
     const pl = p.placement;

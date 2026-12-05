@@ -384,14 +384,19 @@ export function blendCorner(g, piece, id) {
 }
 
 /**
- * A piece on the fold: piece.fold = { ax, side }. The half on the side that was just worked on (the point at index
+ * A piece on the fold: piece.fold = { ax, side } for an upright fold line x = ax, or { p: [x, y], u: [ux, uy], side }
+ * for a fold line through p along the unit vector u. The half on the side that was just worked on (the point at index
  * `at`) is the master; the other half is redrawn as its mirror image in the line x = ax. Returns true when points
  * had to be remade (their seams may need pruning).
  */
 export function syncFold(piece, at) {
   const f = piece && piece.fold; if (!f) return false;
-  const pts = piece.pts, n = pts.length, ax = f.ax, eps = 0.05, mx = x => round(2 * ax - x);
-  const side = p => (p.x > ax + eps ? 1 : p.x < ax - eps ? -1 : 0);
+  const pts = piece.pts, n = pts.length, eps = 0.05;
+  const [px, py] = f.u ? f.p : [f.ax, 0], [ux, uy] = f.u || [0, 1];
+  const off = (x, y) => (x - px) * uy - (y - py) * ux; // signed distance from the fold line
+  const mir = (x, y) => { const d = off(x, y); return [round(x - 2 * d * uy), round(y + 2 * d * ux)]; };
+  const onto = (x, y) => { const d = off(x, y); return [round(x - d * uy), round(y + d * ux)]; };
+  const side = p => { const d = off(p.x, p.y); return d > eps ? 1 : d < -eps ? -1 : 0; };
   const ms = (at != null && pts[at] && side(pts[at])) || f.side || -1; f.side = ms;
   const sd = pts.map(side);
   let s0 = -1;
@@ -404,21 +409,21 @@ export function syncFold(piece, at) {
   while (i < n && rs[i] === -ms) S.push(ring[i++]);
   while (i < n && rs[i] === 0) Y.push(ring[i++]);
   if (i < n || X.length > 1 || Y.length > 1) return false;
-  const rev = c => (!c ? null : c.length === 2 ? [mx(c[0]), c[1]] : [mx(c[2]), c[3], mx(c[0]), c[1]]);
+  const rev = c => (!c ? null : c.length === 2 ? mir(c[0], c[1]) : [...mir(c[2], c[3]), ...mir(c[0], c[1])]);
   const put = (o, key, v) => { if (v === undefined || v === null || v === false) delete o[key]; else o[key] = v; };
   const k = M.length, x = X[0], y = Y[0];
-  for (const a of [x, y]) if (a) a.x = ax;
+  for (const a of [x, y]) if (a) [a.x, a.y] = onto(a.x, a.y);
   // the edge that ends at M[j] starts at the corner before it; its settings go to the mirrored edge
   const edgeInto = j => { for (let q = j - 1; q >= 0; q--) if (!M[q].smooth) return M[q]; return y && !y.smooth ? y : null; };
   const want = [];
   for (let j = k - 1; j >= 0; j--) {
     const m = M[j], c = j >= 1 ? rev(M[j - 1].c) : y ? rev(y.c) : (S.length && S[S.length - 1].c ? S[S.length - 1].c.slice() : null);
-    if (j === 0 && !y && c && c.length === 2) c[0] = ax;
-    want.push({ x: mx(m.x), y: m.y, c, smooth: m.smooth, dart: m.dart ? 4 - m.dart : null, src: m.smooth ? null : edgeInto(j) });
+    if (j === 0 && !y && c && c.length === 2) [c[0], c[1]] = onto(c[0], c[1]);
+    want.push({ x: mir(m.x, m.y)[0], y: mir(m.x, m.y)[1], c, smooth: m.smooth, dart: m.dart ? 4 - m.dart : null, src: m.smooth ? null : edgeInto(j) });
   }
   const last = M[k - 1];
   if (x) { put(x, 'c', rev(last.c)); if (!x.smooth) { const src = last.smooth ? edgeInto(k - 1) : last; if (src) { put(x, 'g', src.g); put(x, 'pl', src.pl); put(x, 'lk', src.lk); } } }
-  else if (last.c && last.c.length === 2) last.c[0] = ax;
+  else if (last.c && last.c.length === 2) [last.c[0], last.c[1]] = onto(last.c[0], last.c[1]);
   const fill = (o, w) => {
     o.x = w.x; o.y = w.y; put(o, 'c', w.c); put(o, 'smooth', w.smooth); put(o, 'dart', w.dart);
     if (w.src) { put(o, 'g', w.src.g); put(o, 'pl', w.src.pl); put(o, 'lk', w.src.lk); if (w.src.en) o.en = w.src.en; }

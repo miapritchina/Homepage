@@ -44,7 +44,10 @@ export function createView2D(app, svg) {
       h += `<path class="piece${sel ? ' sel' : ''}${p.placement ? ' placed' : ''}" d="${pathData(p)}" fill-rule="evenodd" fill="${esc(p.color)}" stroke-width="${px(sel ? 2 : 1.25)}" data-h="piece" data-piece="${p.id}"/>`;
       const fs = px(12);
       const roomy = b.w * k > p.name.length * 7.6 + 8;
-      if (p.fold) h += `<line class="foldline" x1="${f(p.fold.ax)}" y1="${f(b.y0 - px(8))}" x2="${f(p.fold.ax)}" y2="${f(b.y1 + px(8))}" stroke-width="${px(1.2)}" stroke-dasharray="${px(9)} ${px(3)} ${px(2)} ${px(3)}"/>`;
+      if (p.fold) {
+        const [qx, qy] = p.fold.u ? p.fold.p : [p.fold.ax, b.cy], [vx, vy] = p.fold.u || [0, 1], r = Math.hypot(b.w, b.h) / 2 + px(8), t0 = (b.cx - qx) * vx + (b.cy - qy) * vy;
+        h += `<line class="foldline" x1="${f(qx + vx * (t0 - r))}" y1="${f(qy + vy * (t0 - r))}" x2="${f(qx + vx * (t0 + r))}" y2="${f(qy + vy * (t0 + r))}" stroke-width="${px(1.2)}" stroke-dasharray="${px(9)} ${px(3)} ${px(2)} ${px(3)}"/>`;
+      }
       if (roomy || sel) h += `<text class="label" x="${f(b.cx)}" y="${f(b.cy)}" font-size="${fs}">${esc(p.name)}</text>`;
       if (p.placement && roomy) h += `<text class="label sub" x="${f(b.cx)}" y="${f(b.cy + fs * 1.35)}" font-size="${px(10)}">on ${esc(app.snapLabel(p.placement.snap))}</text>`;
       for (const e of es) {
