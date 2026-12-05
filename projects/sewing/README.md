@@ -147,7 +147,7 @@ and blending, flow through, cut and spread, pivot.
 - **Mirror**: tap the piece, **Mirror**. Reshaping either piece changes the other.
   **Unlink mirror** separates them.
 - **New pieces**: **+ Piece** has **Draw a piece** (tap each corner, tap the first again to
-  close), **Rectangle…** by size, blocks drafted from the body, and SVG import.
+  close), **Rectangle…** and **Circle…** by size, blocks drafted from the body, and SVG import.
 
 ## Fabrics
 
