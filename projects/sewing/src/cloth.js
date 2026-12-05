@@ -163,14 +163,21 @@ export function assemble(garment, body, h = 2.2, cache = null) {
     const tb = B.t.map(v => (rev ? 1 - v : v)), pairs = [], done = new Set();
     const join = (i, j) => { const key = i < j ? i * 1e6 + j : j * 1e6 + i; if (i !== j && !done.has(key)) { done.add(key); pairs.push(i, j); seamPairs.push(i, j); } };
     const nearest = (ts, v) => { let best = 0, bd = Infinity; for (let k = 0; k < ts.length; k++) { const d = Math.abs(ts[k] - v); if (d < bd) { bd = d; best = k; } } return best; };
-    // Every vertex on each side is stitched to the vertex opposite it.
-    A.ids.forEach((i, k) => join(i, B.ids[nearest(tb, A.t[k])]));
-    B.ids.forEach((j, k) => join(A.ids[nearest(A.t, tb[k])], j));
+    // A vertex is stitched to the one opposite it when each is the other's nearest. Stitching every vertex of the
+    // finer side would tie two of them to one point, which the cloth between them cannot follow: that leaves holes.
+    const toB = A.t.map(v => nearest(tb, v)), toA = tb.map(v => nearest(A.t, v));
+    toB.forEach((j, k) => { if (toA[j] === k) join(A.ids[k], B.ids[j]); });
     if (sm.g > 0 && sm.g < 1) for (const c of [...ca, ...cb]) if (!c.pleated) { c.part.pull(c.loc, sm.g); c.part.cord(c.loc, sm.g); }
     if (sm.via === 'neck') nape.push(...A.ids, ...B.ids);
     seams.push({ id: sm.id, color: sm.color, pairs, rev });
   }
-  return { count, pos, parts, held: new Uint32Array(held), nape: new Uint32Array(nape), stretch: new Float32Array(stretch), bend: new Float32Array(bend), ties: new Float32Array(ties), rows, seamPairs: new Uint32Array(seamPairs), seams };
+  // Vertices that seams bring to one point (two along a seam, more where seams meet): each group is welded as one.
+  const root = new Map(), find = i => { let r = i; while (root.has(r) && root.get(r) !== r) r = root.get(r); root.set(i, r); return r; };
+  for (let k = 0; k < seamPairs.length; k += 2) { const p = find(seamPairs[k]), q = find(seamPairs[k + 1]); root.set(p, p); root.set(q, p); }
+  const groups = new Map();
+  for (const i of root.keys()) { const r = find(i); if (!groups.has(r)) groups.set(r, []); groups.get(r).push(i); }
+  const welds = [...groups.values()].filter(gr => gr.length > 1);
+  return { count, welds, pos, parts, held: new Uint32Array(held), nape: new Uint32Array(nape), stretch: new Float32Array(stretch), bend: new Float32Array(bend), ties: new Float32Array(ties), rows, seamPairs: new Uint32Array(seamPairs), seams };
 }
 
 export class Cloth {
@@ -255,10 +262,13 @@ export class Cloth {
       if (ties.length) { const ease = Math.min(1, this.time / 2); solve(pos, inv, ties, 3, 0, false, 1 + (1 - ease) * 0.6); solve(pos, inv, ties, 3, 0, false, 1 + (1 - ease) * 0.6); }
       solve(pos, inv, seamPairs, 2, aSeam, true);
       // woven cloth hardly stretches: whatever the passes above left over the limit is taken up here
-      if (fabric.limit !== undefined) solve(pos, inv, stretch, 3, 0, false, 1 + fabric.limit);
+      // (swept the other way every second time, so a load such as a long skirt on a bodice is passed on in both directions)
+      if (fabric.limit !== undefined) solve(pos, inv, stretch, 3, 0, false, 1 + fabric.limit, s % 2 === 1);
       if (fabric.bendIters > 1) solve(pos, inv, seamPairs, 2, aSeam, true);
       for (let k = 0; k < this.asm.held.length; k++) { const o = this.asm.held[k] * 3 + 1; if (pos[o] < this.holdY[k]) pos[o] = this.holdY[k]; }
       this.body.resolve(pos, prev, inv, n, fabric.thick ?? 0.45, fabric.friction);
+      // A sewn seam is one line of cloth: once its two sides have met they are welded, so no pass above can leave holes between stitches.
+      if (aSeam === 0) weld(pos, inv, this.asm.welds, fabric.weld ?? 3);
       const idt = 1 / dt;
       for (let o = 0; o < n * 3; o++) vel[o] = (pos[o] - prev[o]) * idt;
     }
@@ -272,8 +282,22 @@ export class Cloth {
   }
 }
 
-function solve(pos, inv, cons, stride, alpha, zeroRest, slack = 0) {
-  for (let k = 0; k < cons.length; k += stride) {
+function weld(pos, inv, groups, within) {
+  for (const gr of groups) {
+    let x = 0, y = 0, z = 0, n = 0, free = true;
+    for (const i of gr) { if (inv[i] === 0) { free = false; break; } x += pos[i * 3]; y += pos[i * 3 + 1]; z += pos[i * 3 + 2]; n++; }
+    if (!free) continue;
+    x /= n; y /= n; z /= n;
+    let near = true;
+    for (const i of gr) { const dx = pos[i * 3] - x, dy = pos[i * 3 + 1] - y, dz = pos[i * 3 + 2] - z; if (dx * dx + dy * dy + dz * dz > within * within) { near = false; break; } }
+    if (near) for (const i of gr) { pos[i * 3] = x; pos[i * 3 + 1] = y; pos[i * 3 + 2] = z; }
+  }
+}
+
+function solve(pos, inv, cons, stride, alpha, zeroRest, slack = 0, back = false) {
+  const n = cons.length - stride;
+  for (let q = 0; q <= n; q += stride) {
+    const k = back ? n - q : q;
     const i = cons[k], j = cons[k + 1], a = i * 3, b = j * 3;
     const w = inv[i] + inv[j];
     if (w === 0) continue;
