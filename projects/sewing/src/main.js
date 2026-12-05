@@ -1,5 +1,6 @@
 // Calico: application state, undo history, and the controls around the two views.
 
+import { PRINTS, printOf } from './prints.js';
 import { FIELDS, MIA, POSES, STANDARD, statureOf, withStature } from './body.js';
 import { FABRICS, fabricKey } from './cloth.js';
 import { PIECE_COLORS, SEAM_COLORS, STARTERS, bounds, cutSeams, dartSeams, edgeAt, edgeById, edges, exampleDress, mirrored, onFabric, rings, seamSides, tidy, uid } from './pattern.js';
@@ -484,7 +485,7 @@ function renderChrome() {
       }
     } else {
       hint = twin ? 'Linked to its mirror image: reshape one and the other follows.' : 'Drag the piece to move it, or an edge or a point to reshape it. Tap an edge for darts or glue.';
-      acts = `<b>${esc(piece.name)}</b><button data-act="cut-start">Cut</button><button data-act="spread-start">Cut and spread</button>${mirrorBtn}<button data-act="dart-add">Dart</button><button data-act="diamond-add">Diamond dart</button><button data-act="rename">Rename</button><button data-act="dup">Duplicate</button><label class="swatch" title="Colour"><input type="color" data-act="color" value="${esc(piece.color)}"></label><button data-act="del" class="danger">Delete</button>`;
+      acts = `<b>${esc(piece.name)}</b><button data-act="cut-start">Cut</button><button data-act="spread-start">Cut and spread</button>${mirrorBtn}<button data-act="dart-add">Dart</button><button data-act="diamond-add">Diamond dart</button><button data-act="rename">Rename</button><button data-act="dup">Duplicate</button><label class="swatch" title="Colour"><input type="color" data-act="color" value="${esc(piece.color)}"></label><button data-act="print-menu" aria-haspopup="menu">${PRINTS[printOf(piece) || 'plain'].label} ▾</button><button data-act="del" class="danger">Delete</button>`;
     }
   } else if (app.tool === 'move') {
     hint = piece ? (piece.placement ? 'Drag the piece on the body to slide it. Turn it, or bring it closer, with the buttons.' : 'Choose where this piece goes on the body.') : 'Tap a piece to put it on the body.';
@@ -746,6 +747,10 @@ function act(name, target) {
       g.pieces.push(np); app.draft = null; app.tool = 'edit';
       app.sel = { piece: np.id, pt: null, seg: null, ring: 0, cord: null, seam: null };
       return app.commit();
+    }
+    case 'print-menu': {
+      const cur = printOf(piece) || 'plain';
+      return openMenu(target, Object.entries(PRINTS).map(([k, p]) => `<button data-print="${k}"${k === cur ? ' aria-current="true"' : ''}>${p.label}</button>`).join('') + '<hr><button data-print="all">Same on every piece</button>');
     }
     case 'place-menu': {
       const cur = pl && pl.snap, snaps = PLACES.map(id => app.body.snaps.find(s => s.id === id)).filter(Boolean);
@@ -1071,7 +1076,7 @@ function validGarment(g) {
     { const fo = p.fold, sd = fo && fo.side === 1 ? 1 : -1, v2 = v => Array.isArray(v) && v.length === 2 && v.every(num);
       if (fo && v2(fo.p) && v2(fo.u) && Math.abs(Math.hypot(fo.u[0], fo.u[1]) - 1) < 0.01) p.fold = { p: fo.p, u: fo.u, side: sd };
       else if (fo && num(fo.ax)) p.fold = { ax: fo.ax, side: sd }; else delete p.fold; }
-    p.name = String(p.name || 'Piece').slice(0, 60); p.color = colour(p.color) || PIECE_COLORS[0];
+    p.name = String(p.name || 'Piece').slice(0, 60); p.color = colour(p.color) || PIECE_COLORS[0]; if (!printOf(p)) delete p.print;
     p.nextPt = Math.max(...all.map(q => q.id)) + 1;
     const pl = p.placement;
     if (pl && !(typeof pl.snap === 'string' && [pl.du, pl.dv, pl.rot, pl.offset].every(v => v === undefined || num(v)))) p.placement = null;
@@ -1141,6 +1146,13 @@ menu.addEventListener('click', async e => {
   if (pick.view) { closeMenu(); return view3d.setView(pick.view); }
   if (pick.tight) { closeMenu(); view3d.setTight(!view3d.tight); return toast(view3d.tight ? (view3d.draped ? 'Red shows where the cloth is pulled longer than it was cut: too tight there.' : 'Press Simulate: red will show where the cloth is too tight.') : 'Tightness hidden.'); }
   if (pick.fabric) { closeMenu(); app.doc.garment.fabric = pick.fabric; view3d.setFabric(pick.fabric); return app.commit(); }
+  if (pick.print) {
+    closeMenu();
+    const piece = app.piece(app.sel.piece); if (!piece) return;
+    const set = (p, k) => { if (k && k !== 'plain') p.print = k; else delete p.print; };
+    if (pick.print === 'all') for (const p of app.doc.garment.pieces) set(p, piece.print); else set(piece, pick.print);
+    return app.commit();
+  }
   const pose = e.target.closest('button')?.dataset.pose;
   if (pose) {
     closeMenu();

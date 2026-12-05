@@ -75,7 +75,7 @@ export function assemble(garment, body, h = 2.2, cache = null) {
     const key = JSON.stringify([piece.pts, piece.cuts, (piece.cords || []).map(c => [c.a, c.b]), segs.get(piece.id), h]);
     let mesh = cache?.get(piece.id);
     if (!mesh || mesh.key !== key) { mesh = meshPiece(piece, h, segs.get(piece.id)); mesh.key = key; cache?.set(piece.id, mesh); }
-    parts.push({ id: piece.id, color: piece.color, start: count, n: mesh.xy.length / 2, mesh });
+    parts.push({ id: piece.id, color: piece.color, print: piece.print, start: count, n: mesh.xy.length / 2, mesh });
     count += mesh.xy.length / 2;
   }
   const pos = new Float32Array(count * 3), tmp = [0, 0, 0];

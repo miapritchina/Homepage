@@ -20,6 +20,7 @@ npx http-server ..   # then open /sewing/
 | `src/pattern.js` | Piece outlines, sewing edges, triangulation, and the starter pieces (drafted from the current body). |
 | `src/cloth.js` | Turns placed pieces and seams into a particle mesh and drapes it (position-based dynamics with small substeps). |
 | `src/view2d.js` | The pattern table: Shape, Place and Sew tools. |
+| `src/prints.js` | Stripes and grids: one repeat, drawn for the table and for the body. |
 | `src/view3d.js` | The body view: placed pieces, nudging, tugging the fabric. |
 | `src/design.js` | The design sketchbook: the catalogue of elements, their flat sketches, and the pattern drafts. |
 | `src/printpdf.js` | Writes the full-size tiled pattern PDF. |
@@ -157,6 +158,12 @@ but crisp) and **Denim** (thick and stiff; it stands away from the body). They d
 how much they may stretch (wovens about 1-2%, jersey far more), how the air slows them, how they slide on the
 body, how thick they are, and how they look. There is no grain: cloth behaves the same along and across, so
 bias cuts do not hang differently yet. Garments saved as Light, Medium or Heavy open as Chiffon, Cotton or Denim.
+
+Each piece can carry a print in its own colour: with a piece selected in Shape, the menu beside the colour swatch
+offers **Plain**, **Stripes down**, **Stripes across** and **Grid**, and **Same on every piece**. The print is laid
+on the flat pattern (3 cm stripes, a 4 cm grid), so the table and the body both show how it really falls on the
+piece: where stripes meet at a seam, how a dart bends them, how a flared skirt throws them onto the bias. Changing a
+colour or a print leaves the drape as it is.
 
 **View → Show where it is tight** shades the draped cloth from its own colour to red wherever it is pulled longer
 than it was cut. The cloth cannot refuse to go round the body, so a piece that is too small stretches instead:

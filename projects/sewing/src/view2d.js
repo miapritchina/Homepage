@@ -3,6 +3,7 @@
 // does depends on the tool: Move, Shape (edit points and edges, cut, glue), Sew
 // (join edges), or drawing a new piece corner by corner.
 
+import { PRINTS, printOf, svgPrint } from './prints.js';
 import { cornerAt } from './surgery.js';
 import { alongPoly, bounds, edgeAt, edges, onFabric, pathData, rings, seamSides } from './pattern.js';
 
@@ -42,7 +43,9 @@ export function createView2D(app, svg) {
     for (const p of order) {
       const sel = p.id === app.sel.piece, es = edges(p), b = bounds(p);
       h += `<g transform="translate(${f(p.pos.x)} ${f(p.pos.y)})">`;
-      h += `<path class="piece${sel ? ' sel' : ''}${p.placement ? ' placed' : ''}" d="${pathData(p)}" fill-rule="evenodd" fill="${esc(p.color)}" stroke-width="${px(sel ? 2 : 1.25)}" data-h="piece" data-piece="${p.id}"/>`;
+      const pr = printOf(p);
+      if (pr) h += `<pattern id="pr-${p.id}" width="${PRINTS[pr].size}" height="${PRINTS[pr].size}" patternUnits="userSpaceOnUse">${svgPrint(pr, esc(p.color))}</pattern>`;
+      h += `<path class="piece${sel ? ' sel' : ''}${p.placement ? ' placed' : ''}" d="${pathData(p)}" fill-rule="evenodd" fill="${pr ? `url(#pr-${p.id})` : esc(p.color)}" stroke-width="${px(sel ? 2 : 1.25)}" data-h="piece" data-piece="${p.id}"/>`;
       const fs = px(12);
       const roomy = b.w * k > p.name.length * 7.6 + 8;
       if (p.fold) {

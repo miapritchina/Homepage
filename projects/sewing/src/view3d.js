@@ -3,6 +3,7 @@
 
 import * as THREE from '../vendor/three.bundle.min.js';
 import { OrbitControls } from '../vendor/three.bundle.min.js';
+import { PRINTS, printOf, drawPrint } from './prints.js';
 import { buildBody, POSES } from './body.js';
 import { assemble, Cloth, FABRICS, fabricKey, placer } from './cloth.js';
 import { bounds } from './pattern.js';
@@ -134,17 +135,24 @@ export function createView3D(app, { canvas }) {
     const f = FABRICS[fabricKey(app.doc.garment.fabric)];
     mat.roughness = f.rough ?? 0.9; mat.transparent = (f.opacity ?? 1) < 1; mat.opacity = f.opacity ?? 1; mat.depthWrite = !mat.transparent; mat.needsUpdate = true;
   }
+  function printMap(kind, colour) {
+    const c = document.createElement('canvas'); c.width = c.height = 64;
+    drawPrint(c.getContext('2d'), 64, kind, colour);
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+    return t;
+  }
   function buildParts() {
-    for (const p of parts) { p.mesh.geometry.dispose(); p.mesh.material.dispose(); }
+    for (const p of parts) { p.mesh.geometry.dispose(); p.mesh.material.map?.dispose(); p.mesh.material.dispose(); }
     clothGroup.clear();
     parts = asm.parts.map(part => {
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(part.n * 3), 3));
       geo.setIndex(new THREE.BufferAttribute(part.tris, 1));
-      const mat = new THREE.MeshStandardMaterial({ color: part.color, side: THREE.DoubleSide }); look(mat);
+      const mat = new THREE.MeshStandardMaterial({ side: THREE.DoubleSide }); look(mat);
       const mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false;
       clothGroup.add(mesh);
-      return { id: part.id, mesh, start: part.start, n: part.n, color: part.color };
+      return { id: part.id, mesh, start: part.start, n: part.n, xy: part.mesh.xy };
     });
     const pairs = asm.seams.reduce((n, s) => n + s.pairs.length / 2, 0);
     threads.geometry.dispose();
@@ -154,6 +162,25 @@ export function createView3D(app, { canvas }) {
     let o = 0;
     for (const s of asm.seams) { c.set(s.color); for (let k = 0; k < s.pairs.length; k += 2) { col.set([c.r, c.g, c.b, c.r, c.g, c.b], o); o += 6; } }
     threads.geometry.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    styleKey = '';
+  }
+  /** Colour and print of each piece: changing them leaves the drape as it is. */
+  let styleKey = '';
+  function restyle() {
+    const k = JSON.stringify(app.doc.garment.pieces.map(q => [q.id, q.color, q.print]));
+    if (k === styleKey) return;
+    styleKey = k;
+    for (const p of parts) {
+      const piece = app.piece(p.id); if (!piece) continue;
+      const m = p.mesh.material, pr = printOf(piece);
+      p.color = piece.color; p.print = pr;
+      m.map?.dispose(); m.map = pr ? printMap(pr, piece.color) : null;
+      // a print is laid on the flat pattern: each point of the cloth keeps the place in the repeat it was cut at
+      if (pr) p.mesh.geometry.setAttribute('uv', new THREE.BufferAttribute(Float32Array.from(p.xy, v => v / PRINTS[pr].size), 2));
+      if (!m.vertexColors) m.color.set(pr ? 0xffffff : p.color);
+      m.needsUpdate = true;
+    }
+    if (tight) paintTight();
   }
 
   // Where the cloth is pulled longer than it was cut, it is too tight there: shade it from its own colour to red.
@@ -168,7 +195,7 @@ export function createView3D(app, { canvas }) {
     const f = FABRICS[fabricKey(app.doc.garment.fabric)], lo = (f.limit ?? 0.12) + 0.015, hi = lo + 0.1, base = new THREE.Color(), hot = new THREE.Color(0xd0281c);
     for (const p of parts) {
       const m = p.mesh.material, g = p.mesh.geometry;
-      if (!tight) { if (m.vertexColors) { m.vertexColors = false; m.color.set(p.color); m.needsUpdate = true; } continue; }
+      if (!tight) { if (m.vertexColors) { m.vertexColors = false; m.color.set(p.print ? 0xffffff : p.color); m.needsUpdate = true; } continue; }
       if (!m.vertexColors) { m.vertexColors = true; m.color.set(0xffffff); m.needsUpdate = true; }
       let col = g.attributes.color; if (!col) { col = new THREE.BufferAttribute(new Float32Array(p.n * 3), 3); g.setAttribute('color', col); }
       base.set(p.color).lerp(new THREE.Color(0xe9e4d8), 0.55);
@@ -244,13 +271,14 @@ export function createView3D(app, { canvas }) {
       showBody();
       frame(first); rebuilt = true;
     }
-    const gk = JSON.stringify([g.pieces.filter(p => p.placement).map(p => [p.id, p.pts, p.cuts, p.cords, p.placement, p.color]), g.seams.map(s => [s.id, s.a, s.b, s.ax, s.bx, s.rev, s.color, s.g])]);
+    const gk = JSON.stringify([g.pieces.filter(p => p.placement).map(p => [p.id, p.pts, p.cuts, p.cords, p.placement]), g.seams.map(s => [s.id, s.a, s.b, s.ax, s.bx, s.rev, s.color, s.g])]);
     if (rebuilt || gk !== garmentKey) {
       garmentKey = gk;
       running = false; cloth = null;
       asm = assemble(g, body, app.meshSize, meshCache); armsReady();
-      buildParts(); pushPositions(); if (tight) paintTight();
+      buildParts(); pushPositions();
     }
+    restyle();
     if (poseKey !== app.doc.pose) {
       poseKey = app.doc.pose;
       if (cloth) { startMove(cloth.time); running = true; } else armsReady();
