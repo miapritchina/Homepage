@@ -19,7 +19,7 @@ npx http-server ..   # then open /sewing/
 | `src/body.js` | The mannequin, built from measurements. The torso is one radial function `r(angle, height)`, used both for the mesh and for cloth collision; limbs are capsule chains. Also defines the snap points and how a flat piece wraps around each one. |
 | `src/pattern.js` | Piece outlines, sewing edges, triangulation, and the starter pieces (drafted from the current body). |
 | `src/cloth.js` | Turns placed pieces and seams into a particle mesh and drapes it (position-based dynamics with small substeps). |
-| `src/view2d.js` | The pattern table: Shape, Place and Sew tools. |
+| `src/view2d.js` | The pattern table: Shape and Sew tools. |
 | `src/view3d.js` | The body view: placed pieces, nudging, tugging the fabric. |
 | `src/svgimport.js` | Reads closed shapes out of an SVG file. |
 | `src/store.js` | Saved bodies and garments: this browser, plus Supabase when configured. |

@@ -29,7 +29,7 @@ function initialDoc() {
 const app = {
   doc: initialDoc(),
   sel: { piece: null, pt: null, seg: null, ring: 0, cord: null, seam: null },
-  tool: 'move', mode: null, pendingEdge: null, cutPts: [], draft: null, note: '', body: null, meshSize: 2.2,
+  tool: 'edit', mode: null, pendingEdge: null, cutPts: [], draft: null, note: '', body: null, meshSize: 2.2,
   piece: id => app.doc.garment.pieces.find(p => p.id === id) || null,
   snapLabel: id => app.body?.snaps.find(s => s.id === id)?.label || 'body',
   select(id) {
@@ -380,10 +380,7 @@ function renderChrome() {
     hint = n ? n < 3 ? 'Tap the next corner.' : 'Tap the next corner, or tap the first one again to close the piece.' : 'Draw a piece: tap where each corner goes. Squares are 10 cm.';
     acts = `<b>New piece</b><button data-act="draw-undo"${n ? '' : ' disabled'}>Undo corner</button><button data-act="draw-done" class="primary"${n < 3 ? ' disabled' : ''}>Finish</button><button data-act="draw-cancel">Cancel</button>`;
   } else if (!g.pieces.length) hint = 'No pieces yet. Add one with “+ Piece”, or load the example dress from there.';
-  else if (app.tool === 'move') {
-    hint = piece ? (twin ? 'Linked to its mirror image: reshape one and the other follows.' : 'Drag to move the piece on the table.') : 'Tap a piece to select it.';
-    if (piece) acts = `<b>${esc(piece.name)}</b>${placeBtn}<button data-act="rename">Rename</button><button data-act="dup">Duplicate</button><label class="swatch" title="Colour"><input type="color" data-act="color" value="${esc(piece.color)}"></label><button data-act="del" class="danger">Delete</button>`;
-  } else if (app.tool === 'edit') {
+  else if (app.tool === 'edit') {
     const r = piece ? app.sel.ring || 0 : 0, ring = piece && (rings(piece)[r] || piece.pts), cord = piece && app.sel.cord !== null && piece.cords?.[app.sel.cord];
     const cutActs = () => (edges(piece).some(e => e.ring === r && sewn(piece, e.id)) ? '' : '<button data-act="cut-sew">Sew closed as a dart</button>') + '<button data-act="cut-del" class="danger">Delete cut-out</button>';
     if (!piece) hint = 'Tap a piece to reshape it: move its edges and points, cut it, glue it, pleat it.';
@@ -429,8 +426,8 @@ function renderChrome() {
         acts = `<b>${esc(ed.name)} · ${fmt(ed.length)}</b><button data-act="pleats" aria-pressed="${!!ed.pleat}">Pleats…</button><button data-act="drawstring" aria-pressed="${!!ed.gather}">Drawstring…</button>${straightSeg ? '<button data-act="seg-len">Length…</button>' : ''}<button data-act="seg-lock" aria-pressed="${!!piece.pts[ed.from]?.lk}">${piece.pts[ed.from]?.lk ? 'Unlock length' : 'Lock length'}</button><button data-act="seg-dir" aria-pressed="${piece.pts[ed.from]?.dr != null}">${piece.pts[ed.from]?.dr != null ? 'Unlock direction' : 'Lock direction'}</button><button data-act="glue-start">Glue to…</button>${straightEdge ? '<button data-act="unfold">Unfold (on the fold)</button>' : ''}${shape}<button data-act="dart-add">Add dart</button>`;
       }
     } else {
-      hint = 'Drag an edge or a point to move it. Tap an edge for pleats, a drawstring, darts or glue.';
-      acts = `<b>${esc(piece.name)}</b><button data-act="cut-start">Cut</button><button data-act="spread-start">Cut and spread</button>${mirrorBtn}<button data-act="dart-add">Dart</button><button data-act="diamond-add">Diamond dart</button><button data-act="cord-add">Drawstring across</button>`;
+      hint = twin ? 'Linked to its mirror image: reshape one and the other follows.' : 'Drag the piece to move it, or an edge or a point to reshape it. Tap an edge for pleats, a drawstring, darts or glue.';
+      acts = `<b>${esc(piece.name)}</b>${placeBtn}<button data-act="cut-start">Cut</button><button data-act="spread-start">Cut and spread</button>${mirrorBtn}<button data-act="dart-add">Dart</button><button data-act="diamond-add">Diamond dart</button><button data-act="cord-add">Drawstring across</button><button data-act="rename">Rename</button><button data-act="dup">Duplicate</button><label class="swatch" title="Colour"><input type="color" data-act="color" value="${esc(piece.color)}"></label><button data-act="del" class="danger">Delete</button>`;
     }
   } else if (app.tool === 'sew') {
     const seam = g.seams.find(s => s.id === app.sel.seam), info = seam && seamInfo(seam);
@@ -455,7 +452,7 @@ function renderChrome() {
 
   // 3D hints and actions
   let a3 = '';
-  if (!running && piece && app.tool === 'move') a3 = piece.placement ? `${placeBtn}<button data-act="rot-l" aria-label="Turn the piece left by 5 degrees">⟲ Turn</button><button data-act="rot-r" aria-label="Turn the piece right by 5 degrees">Turn ⟳</button><button data-act="closer">Closer</button><button data-act="further">Further</button>` : placeBtn;
+  if (!running && piece && app.tool === 'edit' && !app.mode && app.sel.pt == null && app.sel.seg == null && app.sel.cord == null) a3 = piece.placement ? `${placeBtn}<button data-act="rot-l" aria-label="Turn the piece left by 5 degrees">⟲ Turn</button><button data-act="rot-r" aria-label="Turn the piece right by 5 degrees">Turn ⟳</button><button data-act="closer">Closer</button><button data-act="further">Further</button>` : placeBtn;
   bar($('actions3d'), a3);
 }
 
@@ -918,7 +915,7 @@ $('garment-panel').addEventListener('click', async e => {
       case 'new': app.doc.garment = emptyGarment(); app.sel.piece = app.sel.seam = null; app.commit(); view2d.fit(); break;
       case 'open': { const item = store.get(kind, id); if (!item) return; app.doc.garment = { id: item.id, name: item.name, ...clone(item.data) }; app.sel.piece = app.sel.seam = null; app.commit(); view2d.fit(); break; }
       case 'rm': { const item = store.get(kind, id); if (item && await confirmBox('Delete saved garment?', `“${item.name}” will be removed from your saved garments.`, 'Delete')) await store.remove(kind, id); break; }
-      case 'pick': app.tool = app.tool === 'sew' ? 'move' : app.tool; return app.select(id);
+      case 'pick': app.tool = app.tool === 'sew' ? 'edit' : app.tool; return app.select(id);
       case 'pdel': return removePiece(id);
       case 'seam': app.tool = 'sew'; app.sel.seam = id; app.sel.piece = null; break;
       case 'sdel': g.seams = g.seams.filter(s => s.id !== id); app.commit(); break;
