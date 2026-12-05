@@ -254,3 +254,6 @@ body.tabbed button[data-full] { display: none; }
 body.tabbed .split[data-full="3d"] #pane3d { flex: 1 1 0; }
 body.tabbed .actions { bottom: 10px; }
 .foldline { stroke: var(--muted); fill: none; pointer-events: none; }
+
+.angmark { fill: none; stroke: var(--seal); pointer-events: none; }
+.pinmark { fill: none; stroke: var(--seal); stroke-dasharray: 2 3; pointer-events: none; }

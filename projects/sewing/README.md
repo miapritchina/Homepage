@@ -67,6 +67,10 @@ and blending, flow through, cut and spread, pivot.
   it does not follow later changes to the body.
 - **Lock length**: tap an edge, **Lock length**. The edge keeps that length: dragging one end swings it round
   the other end, and its label says "locked". **Length…** on a locked edge sets the new locked length.
+- **More locks**: tap a point, **Pin point** (it stays put; edges that meet it stretch instead), **Lock angle**
+  (the corner keeps its angle) or **Square corner** (sets it to 90° and locks it). Tap an edge, **Lock direction**:
+  it can move and change length but stays parallel to itself. A dragged point slides or swings so the locks hold;
+  where locks contradict each other the point does not move.
 - **Darts**: tap the piece, **Dart** (it lands on the straight edge nearest your tap), or
   tap a straight edge, **Add dart**. Drag the dart point to swing or lengthen it, drag a
   dart arm to slide it along its edge, rotate in 5° steps, or set dart value, length and

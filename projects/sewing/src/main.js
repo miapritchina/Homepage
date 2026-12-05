@@ -4,7 +4,7 @@ import { FIELDS, MIA, POSES, STANDARD, statureOf, withStature } from './body.js'
 import { FABRICS } from './cloth.js';
 import { PIECE_COLORS, SEAM_COLORS, STARTERS, bounds, cutSeams, edgeAt, edgeById, edges, exampleDress, mirrored, onFabric, rings, seamSides, tidy, uid } from './pattern.js';
 import { importSvg, scalePieces } from './svgimport.js';
-import { blendCorner, cutPiece, dartInfo, dartStart, gluePieces, nearestOnRing, pivotDart, keepLengths, reflected, setDart, spreadPiece, syncFold, syncTwin, trueDart } from './surgery.js';
+import { blendCorner, cutPiece, dartInfo, dartStart, gluePieces, nearestOnRing, pivotDart, cornerAt, keepLengths, reflected, setDart, spreadPiece, syncFold, syncTwin, trueDart } from './surgery.js';
 import { autosave, store } from './store.js';
 import { reportError } from './telemetry.js';
 import { createView2D } from './view2d.js';
@@ -338,6 +338,10 @@ const ACT_ICONS = {
   pleats: '<path d="M2.500 8h3.500l2.500 7 2.500-7h2l2.500 7 2.500-7h3.500"/><path d="M2.500 19h19" stroke-dasharray="2 2"/>',
   drawstring: '<path d="M2.500 9c1.200-3 2.400-3 3.600 0s2.400 3 3.600 0 2.400-3 3.600 0 2.400 3 3.600 0 2.400-3 3.600 0"/><path d="M2.500 17h19m-19 0 2-1.800m-2 1.800 2 1.800m17-1.800-2-1.800m2 1.800-2 1.800"/>',
   'seg-lock': '<path d="M6.500 11h11v9h-11zM8.500 11V8a3.500 3.500 0 0 1 7 0v3"/>',
+  'seg-dir': '<path d="M4 17 16 5M8 21 20 9"/>',
+  'pt-pin': '<path d="M12 21v-7M7.500 14h9M9 14V5.500h6V14M8 5.500h8"/>',
+  'pt-ang': '<path d="M4 19.500h16.500M4 19.500 15 5.500M11 19.500a7 7 0 0 0-2.200-5.300"/>',
+  'pt-sq': '<path d="M5 4v15.500h15.500M5 13.500h6v6"/>',
   'seg-len': '<path d="M2.500 8.500h19v7h-19z"/><path d="M6.500 8.500v3M10.200 8.500v4M13.900 8.500v3M17.600 8.500v4"/>',
 };
 function bar(el, html) {
@@ -410,7 +414,9 @@ function renderChrome() {
       else if (r) { hint = 'Point of a cut-out. Drag it to reshape the cut-out.'; acts = `<button data-act="pt-del" class="danger"${ring.length <= 3 ? ' disabled' : ''}>Delete point</button>${cutActs()}`; }
       else {
         hint = p.smooth ? 'A round point lies inside an edge.' : 'A square point is a corner: edges start and end at corners. Blending it makes the line flow through.';
-        acts = `<button data-act="pt-move">Move by…</button><button data-act="pt-kind">${p.smooth ? 'Make corner' : 'Blend'}</button><button data-act="pt-del" class="danger"${ring.length <= 3 ? ' disabled' : ''}>Delete point</button>`;
+        const ca = p.smooth ? null : cornerAt(piece, app.sel.pt);
+        if (ca) hint = `Corner of ${Math.round(ca.deg)}°${p.an ? ', locked' : ''}${p.pin ? ', pinned' : ''}.`; else if (p.pin) hint = 'Pinned point.';
+        acts = `${ca ? `<b>${Math.round(ca.deg)}°</b>` : ''}<button data-act="pt-move"${p.pin ? ' disabled' : ''}>Move by…</button><button data-act="pt-pin" aria-pressed="${!!p.pin}">${p.pin ? 'Unpin' : 'Pin point'}</button>${ca ? `<button data-act="pt-ang" aria-pressed="${!!p.an}">${p.an ? 'Unlock angle' : 'Lock angle'}</button><button data-act="pt-sq">Square corner</button>` : ''}<button data-act="pt-kind">${p.smooth ? 'Make corner' : 'Blend'}</button><button data-act="pt-del" class="danger"${ring.length <= 3 ? ' disabled' : ''}>Delete point</button>`;
       }
     } else if (app.sel.seg !== null && ring[app.sel.seg]) {
       const a = ring[app.sel.seg], leg = a.dart === 1 || a.dart === 2, ed = edgeAt(piece, r, app.sel.seg)?.edge;
@@ -420,7 +426,7 @@ function renderChrome() {
       else if (leg || !ed) { hint = 'Dart arm. Drag it to slide the dart along its edge.'; acts = shape + '<button data-act="dart-del" class="danger">Delete dart</button>'; }
       else {
         hint = ed.pleat ? `Pleated: ${ed.pleat.n} × ${fmt(ed.pleat.w)}, ${fmt(ed.sew)} when sewn.` : ed.gather ? `Drawstring pulls this edge in to ${fmt(ed.length * ed.gather)}.` : 'Drag the edge to move all of it.';
-        acts = `<b>${esc(ed.name)} · ${fmt(ed.length)}</b><button data-act="pleats" aria-pressed="${!!ed.pleat}">Pleats…</button><button data-act="drawstring" aria-pressed="${!!ed.gather}">Drawstring…</button>${straightSeg ? '<button data-act="seg-len">Length…</button>' : ''}<button data-act="seg-lock" aria-pressed="${!!piece.pts[ed.from]?.lk}">${piece.pts[ed.from]?.lk ? 'Unlock length' : 'Lock length'}</button><button data-act="glue-start">Glue to…</button>${straightEdge ? '<button data-act="unfold">Unfold (on the fold)</button>' : ''}${shape}<button data-act="dart-add">Add dart</button>`;
+        acts = `<b>${esc(ed.name)} · ${fmt(ed.length)}</b><button data-act="pleats" aria-pressed="${!!ed.pleat}">Pleats…</button><button data-act="drawstring" aria-pressed="${!!ed.gather}">Drawstring…</button>${straightSeg ? '<button data-act="seg-len">Length…</button>' : ''}<button data-act="seg-lock" aria-pressed="${!!piece.pts[ed.from]?.lk}">${piece.pts[ed.from]?.lk ? 'Unlock length' : 'Lock length'}</button><button data-act="seg-dir" aria-pressed="${piece.pts[ed.from]?.dr != null}">${piece.pts[ed.from]?.dr != null ? 'Unlock direction' : 'Lock direction'}</button><button data-act="glue-start">Glue to…</button>${straightEdge ? '<button data-act="unfold">Unfold (on the fold)</button>' : ''}${shape}<button data-act="dart-add">Add dart</button>`;
       }
     } else {
       hint = 'Drag an edge or a point to move it. Tap an edge for pleats, a drawstring, darts or glue.';
@@ -612,6 +618,19 @@ function act(name, target) {
       const q = piece.pts[ed.from];
       if (q.lk) delete q.lk; else q.lk = Math.round(ed.length * 100) / 100;
       app.commit(); return toast(q.lk ? `Length locked at ${app.fmt(q.lk)}. Moving an end now swings the edge round its other end.` : 'Length unlocked.');
+    }
+    case 'seg-dir': {
+      const ed = edgeAt(piece, 0, app.sel.seg)?.edge; if (!ed) return;
+      const q = piece.pts[ed.from], a = q, b = piece.pts[ed.to];
+      if (q.dr != null) delete q.dr; else q.dr = Math.round((((Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI) % 180) + 180) % 180 * 10) / 10;
+      app.commit(); return toast(q.dr != null ? 'Direction locked: the edge can move and change length, but stays parallel to itself.' : 'Direction unlocked.');
+    }
+    case 'pt-pin': { const q = ring[app.sel.pt]; if (q.pin) delete q.pin; else q.pin = 1; app.commit(); return toast(q.pin ? 'Pinned: this point stays where it is.' : 'Unpinned.'); }
+    case 'pt-ang': case 'pt-sq': {
+      const q = piece.pts[app.sel.pt]; if (!q || q.smooth) return;
+      if (name === 'pt-ang' && q.an) { delete q.an; app.commit(); return toast('Angle unlocked.'); }
+      q.an = name === 'pt-sq' ? 90 : Math.round(cornerAt(piece, app.sel.pt).deg * 10) / 10;
+      app.commit(); return toast(`Angle locked at ${Math.round(q.an)}°.`);
     }
     case 'seg-len': {
       const i = app.sel.seg, a = ring[i], b = ring[(i + 1) % ring.length], L = Math.hypot(b.x - a.x, b.y - a.y), f = app.doc.mannequin.units === 'in' ? 2.54 : 1;
@@ -932,7 +951,7 @@ function validGarment(g) {
     if (p.cuts !== undefined && !(Array.isArray(p.cuts) && p.cuts.length <= 40 && p.cuts.every(c => Array.isArray(c) && c.length >= 2 && c.length <= 400 && c.every(okPt)))) return false;
     const all = [p.pts, ...(p.cuts || [])].flat();
     if (new Set(all.map(q => q.id)).size !== all.length) return false;
-    for (const q of all) { if (![1, 2, 3].includes(q.dart)) delete q.dart; if (q.pl && Number.isInteger(q.pl.n) && q.pl.n >= 1 && q.pl.n <= 80 && num(q.pl.w) && q.pl.w > 0) q.pl = { n: q.pl.n, w: q.pl.w }; else delete q.pl; if (!(num(q.g) && q.g >= 0.3 && q.g < 1)) delete q.g; if (!(num(q.lk) && q.lk > 0)) delete q.lk; if (q.en !== undefined) q.en = String(q.en).slice(0, 30); }
+    for (const q of all) { if (![1, 2, 3].includes(q.dart)) delete q.dart; if (q.pl && Number.isInteger(q.pl.n) && q.pl.n >= 1 && q.pl.n <= 80 && num(q.pl.w) && q.pl.w > 0) q.pl = { n: q.pl.n, w: q.pl.w }; else delete q.pl; if (!(num(q.g) && q.g >= 0.3 && q.g < 1)) delete q.g; if (!(num(q.lk) && q.lk > 0)) delete q.lk; if (!(num(q.dr) && q.dr >= 0 && q.dr < 180)) delete q.dr; if (!(num(q.an) && q.an > 0 && q.an < 360)) delete q.an; if (q.pin) q.pin = 1; else delete q.pin; if (q.en !== undefined) q.en = String(q.en).slice(0, 30); }
     p.cords = (Array.isArray(p.cords) ? p.cords : []).filter(c => c && [c.a, c.b].every(v => Array.isArray(v) && v.length === 2 && v.every(num))).slice(0, 20).map(c => ({ a: c.a, b: c.b, pull: num(c.pull) ? Math.max(0.3, Math.min(1, c.pull)) : 1 }));
     if (!p.cords.length) delete p.cords;
     if (!(p.twin && id(p.twin.id) && num(p.twin.ax))) delete p.twin; else p.twin = { id: p.twin.id, ax: p.twin.ax };

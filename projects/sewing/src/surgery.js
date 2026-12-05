@@ -213,7 +213,7 @@ export function syncTwin(g, from) {
   const to = g.pieces.find(p => p.id === from.twin.id);
   if (!to || !to.twin || to.twin.id !== from.id) { delete from.twin; return; }
   const fx = x => round(2 * from.twin.ax - x);
-  const flip = pts => pts.map(p => { const o = { ...p, x: fx(p.x) }; if (p.c) o.c = p.c.map((v, i) => (i % 2 ? v : fx(v))); return o; });
+  const flip = pts => pts.map(p => { const o = { ...p, x: fx(p.x) }; if (p.dr != null) o.dr = (180 - p.dr) % 180; if (p.c) o.c = p.c.map((v, i) => (i % 2 ? v : fx(v))); return o; });
   to.pts = flip(from.pts); to.nextPt = from.nextPt;
   if (from.cuts) to.cuts = from.cuts.map(flip); else delete to.cuts;
   if (from.cords) to.cords = from.cords.map(c => ({ ...c, a: [fx(c.a[0]), c.a[1]], b: [fx(c.b[0]), c.b[1]] })); else delete to.cords;
@@ -441,26 +441,64 @@ export function syncFold(piece, at) {
   return true;
 }
 
+/** The corner at point index i of the outline: the directions of the line arriving and leaving, and the turn between them in degrees. */
+export function cornerAt(piece, i) {
+  const pts = piece.pts, n = pts.length, P = pts[i], Q = pts[(i - 1 + n) % n], N = pts[(i + 1) % n];
+  const a = Q.c ? Q.c.slice(-2) : [Q.x, Q.y], b = P.c ? P.c.slice(0, 2) : [N.x, N.y];
+  const ix = P.x - a[0], iy = P.y - a[1], ox = b[0] - P.x, oy = b[1] - P.y, li = Math.hypot(ix, iy) || 1, lo = Math.hypot(ox, oy) || 1;
+  const turn = Math.atan2(ix * oy - iy * ox, ix * ox + iy * oy) * 180 / Math.PI;
+  return { turn, deg: 180 - Math.abs(turn), uin: [ix / li, iy / li], uout: [ox / lo, oy / lo] };
+}
+
 /**
- * Locked lengths: an edge whose first point carries lk keeps that length. When it has changed, the edge is scaled
- * about the end that is not being moved (`at` is the index of the point being worked on), so a dragged end swings
- * round the other end instead of stretching the edge.
+ * Locks. A point with pin stays where it is. An edge whose first point carries lk keeps that length, and one with dr
+ * keeps that direction (degrees, 0 to 180). A corner with an keeps that angle between its two edges.
+ * `at` is the index of the point being worked on: a locked edge is scaled or turned about its other end, so the
+ * point being dragged slides or swings instead of breaking the lock. Pinned ends are never moved.
  */
 export function keepLengths(piece, at) {
-  if (!piece || !piece.pts.some(p => p.lk)) return;
-  for (let pass = 0; pass < 3; pass++) {
+  if (!piece || !piece.pts.some(p => p.lk || p.dr != null || p.an)) return;
+  const pts = piece.pts, n = pts.length;
+  const chain = e => { const idx = []; for (let i = e.from; ; i = (i + 1) % n) { idx.push(i); if (i === e.to || idx.length > n) break; } return idx; };
+  // [end that stays, end that moves], or null when the edge cannot be changed
+  const ends = e => {
+    if (e.ring || e.dart || e.from === e.to) return null;
+    let stay = at === e.from ? e.to : e.from, move = stay === e.from ? e.to : e.from;
+    if (pts[move].pin) [stay, move] = [move, stay];
+    return pts[move].pin ? null : [stay, move];
+  };
+  // scale by s and turn by deg the whole edge about the point index o
+  const change = (e, o, s, deg) => {
+    const idx = chain(e); if (idx.some(i => pts[i].dart)) return false;
+    const ox = pts[o].x, oy = pts[o].y, r = deg * Math.PI / 180, co = Math.cos(r) * s, si = Math.sin(r) * s;
+    const tf = (x, y) => [round(ox + (x - ox) * co - (y - oy) * si), round(oy + (x - ox) * si + (y - oy) * co)];
+    for (const i of idx) {
+      const p = pts[i]; if (i !== o) [p.x, p.y] = tf(p.x, p.y);
+      if (i !== e.to && p.c) for (let k = 0; k < p.c.length; k += 2) [p.c[k], p.c[k + 1]] = tf(p.c[k], p.c[k + 1]);
+    }
+    return true;
+  };
+  for (let pass = 0; pass < 4; pass++) {
     let changed = false;
     for (const e of edges(piece)) {
-      const pts = piece.pts, n = pts.length, want = e.ring || e.dart ? 0 : pts[e.from].lk;
-      if (!(want > 0) || !(e.length > 0.01) || Math.abs(e.length - want) < 0.02) continue;
-      const idx = []; for (let i = e.from; ; i = (i + 1) % n) { idx.push(i); if (i === e.to || idx.length > n) break; }
-      if (idx.some(i => pts[i].dart)) continue;
-      const s = want / e.length, A = pts[at === e.from ? e.to : e.from], ox = A.x, oy = A.y;
-      for (const i of idx) {
-        const p = pts[i]; p.x = round(ox + (p.x - ox) * s); p.y = round(oy + (p.y - oy) * s);
-        if (i !== e.to && p.c) p.c = p.c.map((v, k) => round((k % 2 ? oy : ox) + (v - (k % 2 ? oy : ox)) * s));
+      const q = pts[e.from], en = ends(e); if (!en) continue;
+      if (q.lk > 0 && e.length > 0.01 && Math.abs(e.length - q.lk) >= 0.02) changed = change(e, en[0], q.lk / e.length, 0) || changed;
+      if (q.dr != null) {
+        const a = pts[e.from], b = pts[e.to]; let d = q.dr - Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI;
+        d = ((d % 180) + 270) % 180 - 90; // the nearest way round
+        if (Math.abs(d) > 0.05) changed = change(e, en[0], 1, d) || changed;
       }
-      changed = true;
+    }
+    const es = edges(piece).filter(e => !e.ring && !e.dart);
+    for (const out of es) {
+      const i = out.from, P = pts[i]; if (!P.an || P.smooth || P.dart) continue;
+      const inn = es.find(e => e.to === i); if (!inn || inn === out || out.from === out.to) continue;
+      const c = cornerAt(piece, i), d = (c.turn < 0 ? -1 : 1) * (180 - P.an) - c.turn;
+      if (Math.abs(d) < 0.05) continue;
+      // turn the edge whose far end is being moved; otherwise the one leaving the corner, unless its far end is pinned
+      const useIn = at === inn.from ? !pts[inn.from].pin : pts[out.to].pin && !pts[inn.from].pin;
+      if (!useIn && pts[out.to].pin) continue;
+      changed = (useIn ? change(inn, i, 1, -d) : change(out, i, 1, d)) || changed;
     }
     if (!changed) break;
   }

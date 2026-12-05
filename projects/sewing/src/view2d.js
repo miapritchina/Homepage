@@ -3,6 +3,7 @@
 // does depends on the tool: Move, Shape (edit points and edges, cut, glue), Sew
 // (join edges), or drawing a new piece corner by corner.
 
+import { cornerAt } from './surgery.js';
 import { alongPoly, bounds, edgeAt, edges, onFabric, pathData, rings, seamSides } from './pattern.js';
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -76,7 +77,7 @@ export function createView2D(app, svg) {
             h += `<path class="pleat" d="${ticks}" stroke-width="${px(1.5)}"/>`;
             if (k > 2.4) h += `<text class="label sub gather-t" x="${f(m[0] - m[3] * into * (len + px(9)))}" y="${f(m[1] + m[2] * into * (len + px(9)))}" font-size="${px(10)}">${n} ${n === 1 ? 'pleat' : 'pleats'}, ${esc(app.fmt(e.sew))}</text>`;
           }
-          if (sel && app.tool === 'edit' && !e.dart && !app.mode && e.length * k > 34) h += `<text class="label len" x="${f(m[0] + m[3] * into * px(13))}" y="${f(m[1] - m[2] * into * px(13))}" font-size="${px(10.5)}">${esc(app.fmt(e.length))}${p.pts[e.from]?.lk && !e.ring ? ', locked' : ''}</text>`;
+          if (sel && app.tool === 'edit' && !e.dart && !app.mode && e.length * k > 34) h += `<text class="label len" x="${f(m[0] + m[3] * into * px(13))}" y="${f(m[1] - m[2] * into * px(13))}" font-size="${px(10.5)}">${esc(app.fmt(e.length))}${p.pts[e.from]?.lk && !e.ring ? ', locked' : ''}${p.pts[e.from]?.dr != null && !e.ring ? ' ∥' : ''}</text>`;
         }
         if (pend) h += `<path class="pending" d="${d}" stroke-width="${px(6)}"/>`;
         if (picking) h += `<path class="hit" d="${d}" stroke-width="${px(30)}" data-h="edge" data-piece="${p.id}" data-edge="${e.id}"/>`;
@@ -115,6 +116,8 @@ export function createView2D(app, svg) {
         });
         pts.forEach((a, i) => {
           const on = cur && app.sel.pt === i, s = px(on ? 9 : 7);
+          if (a.an && !r && !a.smooth) { const c = cornerAt(p, i), m = px(15); h += `<path class="angmark" d="M${f(a.x - c.uin[0] * m)} ${f(a.y - c.uin[1] * m)}l${f(c.uout[0] * m)} ${f(c.uout[1] * m)}l${f(c.uin[0] * m)} ${f(c.uin[1] * m)}" stroke-width="${px(1.5)}"/>`; }
+          if (a.pin) h += `<circle class="pinmark" cx="${f(a.x)}" cy="${f(a.y)}" r="${px(13)}" stroke-width="${px(2)}"/>`;
           h += a.smooth
             ? `<circle class="pt${on ? ' on' : ''}" cx="${f(a.x)}" cy="${f(a.y)}" r="${s}" stroke-width="${px(1.5)}"/>`
             : a.dart ? `<path class="pt${on ? ' on' : ''}" d="M${f(a.x)} ${f(a.y - s * 1.3)}L${f(a.x + s * 1.3)} ${f(a.y)}L${f(a.x)} ${f(a.y + s * 1.3)}L${f(a.x - s * 1.3)} ${f(a.y)}Z" stroke-width="${px(1.5)}"/>`
@@ -223,7 +226,7 @@ export function createView2D(app, svg) {
       if (drag.along) { const m = Math.round((dx * drag.along[0] + dy * drag.along[1]) * 4) / 4; sx = drag.along[0] * m; sy = drag.along[1] * m; }
       if (app.sel.piece !== drag.piece.id) app.sel.piece = drag.piece.id;
       pts.forEach((q, j) => {
-        const me = moved.has(j), next = moved.has((j + 1) % n);
+        const me = moved.has(j) && !o[j].pin, next = moved.has((j + 1) % n) && !o[(j + 1) % n].pin;
         if (me) { q.x = o[j].x + sx; q.y = o[j].y + sy; }
         if (!o[j].c) return;
         // handles travel with the end they belong to
@@ -235,6 +238,7 @@ export function createView2D(app, svg) {
       const o = JSON.parse(drag.orig), pts = drag.pts, n = pts.length, sx = Math.round(dx * 4) / 4, sy = Math.round(dy * 4) / 4;
       if (drag.kind === 'pt') {
         const i = drag.i, pi = (i - 1 + n) % n;
+        if (o[i].pin) { app.note = 'This point is pinned.'; return app.touch(); }
         pts[i].x = o[i].x + sx; pts[i].y = o[i].y + sy;
         // the handles next to a point travel with it
         if (o[i].c && o[i].c.length === 4) { pts[i].c[0] = o[i].c[0] + sx; pts[i].c[1] = o[i].c[1] + sy; }

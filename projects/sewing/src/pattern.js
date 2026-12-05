@@ -340,7 +340,7 @@ export function mirrored(piece) {
   const copy = JSON.parse(JSON.stringify(piece));
   copy.id = uid('p');
   copy.name = /left/i.test(piece.name) ? piece.name.replace(/left/i, s => s[0] === 'L' ? 'Right' : 'right') : /right/i.test(piece.name) ? piece.name.replace(/right/i, s => s[0] === 'R' ? 'Left' : 'left') : `${piece.name} (mirror)`;
-  for (const pts of rings(copy)) for (const p of pts) { p.x = fx(p.x); if (p.c) for (let i = 0; i < p.c.length; i += 2) p.c[i] = fx(p.c[i]); }
+  for (const pts of rings(copy)) for (const p of pts) { p.x = fx(p.x); if (p.dr != null) p.dr = (180 - p.dr) % 180; if (p.c) for (let i = 0; i < p.c.length; i += 2) p.c[i] = fx(p.c[i]); }
   for (const c of copy.cords || []) { c.a[0] = fx(c.a[0]); c.b[0] = fx(c.b[0]); }
   return copy;
 }
