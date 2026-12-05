@@ -48,14 +48,14 @@ tools work on it as usual.
 - **Body → Save / Save as new** keeps a named body (yours, a friend's).
   **Garment → Save / Save as new** keeps a named garment. Load a saved garment,
   switch the body, press Simulate: that is how you see one garment on several people.
-- **Garment → Export project file** writes a `.calico.json` file holding the garment
+- **+ Piece → Export project file** writes a `.calico.json` file holding the garment
   and the current body; **Open project file** reads it back.
 
 Without Supabase, saved items live in this browser on this device only.
 
 ## Printing
 
-**Garment → Print pattern (PDF)…** saves the pattern at full size, split over Letter or A4 pages.
+**+ Piece → Print pattern (PDF)…** saves the pattern at full size, split over Letter or A4 pages.
 Print at 100% ("actual size"). The cover sheet carries the same frame, diamonds and 5 cm bar as the pattern
 pages, plus a 10 cm test square, so you can print it alone first and measure it. Pages are named A1, A2, B1…;
 glue them edge to edge on their frames, where the diamonds meet. The cover sheet shows how they go

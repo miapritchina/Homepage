@@ -913,10 +913,7 @@ function renderGarmentPanel() {
     <ul class="lib">${g.seams.map((s, i) => { const info = seamInfo(s); return info ? `<li class="${s.id === app.sel.seam ? 'cur' : ''}"><button class="lib-open" data-b="seam" data-id="${s.id}"><i class="dot" style="background:${esc(s.color)}">${i + 1}</i><b>${esc(info.label)}</b><small>${fmt(info.ea.length)} and ${fmt(info.eb.length)}${info.warn ? ' · lengths differ' : ''}</small></button><button class="icon small" data-b="sdel" data-id="${s.id}" aria-label="Remove seam ${i + 1}">×</button></li>` : ''; }).join('') || '<li class="empty">No seams yet. Use the Sew tool.</li>'}</ul>
     <h3>Saved garments</h3>
     <ul class="lib">${lib.map(i => `<li class="${i.id === g.id ? 'cur' : ''}"><button class="lib-open" data-b="open" data-id="${i.id}"><b>${esc(i.name)}</b><small>${i.data.pieces.length} pieces, ${i.data.seams.length} seams</small></button><button class="icon small" data-b="rm" data-id="${i.id}" aria-label="Delete ${esc(i.name)}">×</button></li>`).join('') || '<li class="empty">None saved yet.</li>'}</ul>
-    <h3>Files</h3>
-    <div class="row"><button class="btn primary" data-b="print">Print pattern (PDF)…</button></div>
-    <div class="row"><button class="btn" data-b="export">Export project file</button><button class="btn" data-b="import">Open project file…</button></div>
-    <p class="note">A project file holds this garment and the current body. Your work is also kept automatically in this browser.</p>
+    <p class="note">Printing, and project files to move a garment between devices, are under + Piece on the pattern table. Your work is also kept automatically in this browser.</p>
     ${accountHtml()}`;
 }
 
@@ -1054,7 +1051,7 @@ async function accountClick(b) {
 
 const menu = $('menu');
 $('hint2d').addEventListener('click', e => { if (e.currentTarget.dataset.text && e.target.closest('button')) toast(e.currentTarget.dataset.text); });
-$('add-piece').addEventListener('click', e => openMenu(e.currentTarget, `<button data-starter="draw">Draw a piece</button><button data-starter="rect">Rectangle…</button><hr>${Object.entries(STARTERS).map(([k, s]) => `<button data-starter="${k}">${s.label}</button>`).join('')}<hr><button data-starter="svg">Import SVG file…</button><button data-starter="example">Load example dress</button>`));
+$('add-piece').addEventListener('click', e => openMenu(e.currentTarget, `<button data-starter="draw">Draw a piece</button><button data-starter="rect">Rectangle…</button><hr>${Object.entries(STARTERS).map(([k, s]) => `<button data-starter="${k}">${s.label}</button>`).join('')}<button data-starter="example">Load example dress</button><hr><button data-starter="svg">Import SVG file…</button><button data-file="import">Open project file…</button><button data-file="export">Export project file</button><button data-file="print">Print pattern (PDF)…</button>`));
 $('pose').addEventListener('click', e => openMenu(e.currentTarget, Object.entries(POSES).map(([k, p]) => `<button data-pose="${k}"${k === app.doc.pose ? ' aria-current="true"' : ''}>${p.label}</button>`).join('')));
 menu.addEventListener('click', async e => {
   const snap = e.target.closest('button')?.dataset.snap, piece = app.piece(app.sel.piece);
@@ -1065,6 +1062,7 @@ menu.addEventListener('click', async e => {
     return app.commit();
   }
   const pick = e.target.closest('button')?.dataset || {};
+  if (pick.file) { closeMenu(); return pick.file === 'import' ? $('file-project').click() : pick.file === 'export' ? exportProject() : printPattern(); }
   if (pick.view) { closeMenu(); return view3d.setView(pick.view); }
   if (pick.fabric) { closeMenu(); app.doc.garment.fabric = pick.fabric; view3d.setFabric(pick.fabric); return app.commit(); }
   const pose = e.target.closest('button')?.dataset.pose;
