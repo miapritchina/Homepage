@@ -22,6 +22,7 @@ npx http-server ..   # then open /sewing/
 | `src/view2d.js` | The pattern table: Shape and Sew tools. |
 | `src/view3d.js` | The body view: placed pieces, nudging, tugging the fabric. |
 | `src/design.js` | The design sketchbook: the catalogue of elements, their flat sketches, and the pattern drafts. |
+| `src/printpdf.js` | Writes the full-size tiled pattern PDF. |
 | `src/svgimport.js` | Reads closed shapes out of an SVG file. |
 | `src/store.js` | Saved bodies and garments: this browser, plus Supabase when configured. |
 | `src/telemetry.js` | Sends caught errors to PostHog. |
@@ -48,6 +49,16 @@ tools work on it as usual.
   and the current body; **Open project file** reads it back.
 
 Without Supabase, saved items live in this browser on this device only.
+
+## Printing
+
+**Garment → Print pattern (PDF)…** saves the pattern at full size, split over Letter or A4 pages.
+Print at 100% ("actual size"); every page has a 5 cm bar to check. Pages are named A1, A2, B1…;
+glue them edge to edge on their frames, where the diamonds meet. The cover sheet shows how they go
+together. By default the pieces lie over one another in different colours, which takes far fewer
+pages and suits tracing with carbon paper; untick the box to lay them side by side. Pieces on the
+fold print as the half with its fold line, a mirrored pair prints once, seam numbers sit on the
+edges, and no seam allowance is added.
 
 ## Drafting: the Shape tool
 

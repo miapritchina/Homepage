@@ -5,6 +5,7 @@ import { FABRICS } from './cloth.js';
 import { PIECE_COLORS, SEAM_COLORS, STARTERS, bounds, cutSeams, edgeAt, edgeById, edges, exampleDress, mirrored, onFabric, rings, seamSides, tidy, uid } from './pattern.js';
 import { importSvg, scalePieces } from './svgimport.js';
 import { DESIGN_OPTIONS, designName, draftDesign, sketch, thumb, validDesign } from './design.js';
+import { patternPdf } from './printpdf.js';
 import { blendCorner, cutPiece, dartInfo, dartStart, gluePieces, nearestOnRing, pivotDart, cornerAt, keepLengths, reflected, setDart, spreadPiece, syncFold, syncTwin, trueDart } from './surgery.js';
 import { autosave, store } from './store.js';
 import { reportError } from './telemetry.js';
@@ -913,6 +914,7 @@ function renderGarmentPanel() {
     <h3>Saved garments</h3>
     <ul class="lib">${lib.map(i => `<li class="${i.id === g.id ? 'cur' : ''}"><button class="lib-open" data-b="open" data-id="${i.id}"><b>${esc(i.name)}</b><small>${i.data.pieces.length} pieces, ${i.data.seams.length} seams</small></button><button class="icon small" data-b="rm" data-id="${i.id}" aria-label="Delete ${esc(i.name)}">×</button></li>`).join('') || '<li class="empty">None saved yet.</li>'}</ul>
     <h3>Files</h3>
+    <div class="row"><button class="btn primary" data-b="print">Print pattern (PDF)…</button></div>
     <div class="row"><button class="btn" data-b="export">Export project file</button><button class="btn" data-b="import">Open project file…</button></div>
     <p class="note">A project file holds this garment and the current body. Your work is also kept automatically in this browser.</p>
     ${accountHtml()}`;
@@ -940,12 +942,34 @@ $('garment-panel').addEventListener('click', async e => {
       case 'seam': app.tool = 'sew'; app.sel.seam = id; app.sel.piece = null; break;
       case 'sdel': g.seams = g.seams.filter(s => s.id !== id); app.commit(); break;
       case 'export': exportProject(); break;
+      case 'print': printPattern(); break;
       case 'import': $('file-project').click(); break;
       default: return accountClick(b);
     }
   } catch (err) { reportError(err, 'library'); toast(err.message || 'That did not work.'); }
   render();
 });
+
+async function printPattern() {
+  const g = app.doc.garment; if (!g.pieces.length) return toast('There are no pieces to print yet.');
+  const saved = (() => { try { return JSON.parse(localStorage.getItem('toile.print')) || {}; } catch { return {}; } })();
+  const opt = await openModal(
+    `<h3>Print pattern</h3><p class="note">A PDF at full size, split over pages that you glue together on their marks. Print it at 100%.</p>
+     <label class="field"><span>Paper</span><select name="paper"><option value="letter">Letter</option><option value="a4"${saved.paper === 'a4' ? ' selected' : ''}>A4</option></select></label>
+     <label class="check"><input type="checkbox" name="stack"${saved.stack === false ? '' : ' checked'}> Lay the pieces over one another (fewer pages, for tracing)</label>
+     <p class="note" data-count></p>
+     <div class="row end"><button class="btn" data-cancel>Cancel</button><button class="btn primary">Save PDF</button></div>`,
+    m => ({ paper: m.querySelector('[name=paper]').value, stack: m.querySelector('[name=stack]').checked }),
+    m => { const up = () => { const o = { paper: m.querySelector('[name=paper]').value, stack: m.querySelector('[name=stack]').checked, units: app.doc.mannequin.units === 'in' ? 'in' : 'cm' }; m.querySelector('[data-count]').textContent = `${patternPdf(g, o).pages - 1} pattern pages, plus a cover sheet.`; }; m.addEventListener('change', up); up(); });
+  if (!opt) return;
+  try { localStorage.setItem('toile.print', JSON.stringify(opt)); } catch { /* private mode */ }
+  const { blob, pages } = patternPdf(g, { ...opt, units: app.doc.mannequin.units === 'in' ? 'in' : 'cm' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `${g.name.replace(/[^\w\- ]+/g, '').trim() || 'pattern'}.pdf`;
+  a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  toast(`PDF saved: ${pages} pages. Print at 100%, not “fit to page”.`);
+}
 
 function exportProject() {
   const blob = new Blob([JSON.stringify({ app: 'calico', v: 1, mannequin: app.doc.mannequin, garment: app.doc.garment }, null, 1)], { type: 'application/json' });

@@ -290,3 +290,5 @@ body.designing .split { display: none; }
   #btn-design { display: none; }
   .design-go button { flex: 1; }
 }
+.check { display: flex; gap: 10px; align-items: center; min-height: var(--tap); font-size: 13px; }
+.check input { width: 20px; height: 20px; accent-color: var(--ink); }
