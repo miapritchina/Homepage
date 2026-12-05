@@ -52,7 +52,7 @@ and blending, flow through, cut and spread, pivot.
 | Increasing or decreasing volume, evenly | **Cut and spread**, mark the slash line, choose *Evenly along the line*. |
 | Increasing or decreasing volume around a point | **Cut and spread**, choose *Around the first / second point*. |
 | Truing a dart | Tap a dart point; when its arms differ, **True dart**. |
-| Truing a seam | Sew tool, tap the seam: both lengths and the ease between them are shown. |
+| Truing a seam (walking) | Shape tool, tap a sewn edge: its length, the length it is sewn to and the difference are shown, and follow as you reshape. The Sew tool shows the same for a tapped seam. |
 | Blending, flow through | Tap a corner point, **Blend**. |
 | Half block, cut on the fold | Tap the centre front or back edge, **Unfold (on the fold)**; or tap a whole piece, **On the fold**. The fold line can be at any angle; it is drawn dash-dot, and reshaping either half reshapes the other. **Unlink fold** frees them. |
 

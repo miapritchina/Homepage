@@ -193,6 +193,17 @@ function addSeam(a, b, rev) {
   g.seams.push(seam);
   return seam;
 }
+/** Walking a seam from one edge: what it is sewn to, both lengths, and whether they are true. */
+function walkEdge(piece, edgeId) {
+  const out = [];
+  for (const s of app.doc.garment.seams) {
+    const sides = seamSides(s), k = sides.findIndex(sd => sd.some(e => e.p === piece.id && e.e === edgeId)); if (k < 0) continue;
+    const info = seamInfo(s); if (!info) continue;
+    const mine = k ? info.lb : info.la, other = k ? info.la : info.lb, to = sides[1 - k].map(e => { const q = app.piece(e.p), ed = q && edgeById(q, e.e); return ed ? `${q === piece ? '' : q.name + ' '}${ed.name}` : ''; }).join(' + ');
+    out.push({ off: info.diff > 0.1, diff: mine - other, text: `Sewn to ${to}: ${app.fmt(mine)} here, ${app.fmt(other)} there, ${info.diff > 0.1 ? `${app.fmt(info.diff)} ${mine > other ? 'longer' : 'shorter'}` : 'true'}.` });
+  }
+  return out;
+}
 const sewn = (piece, edgeId) => app.doc.garment.seams.some(s => seamSides(s).flat().some(e => e.p === piece.id && e.e === edgeId));
 /** Sew a cut-out closed as a dart, where its shape allows. Returns how many seams were added. */
 function sewCut(piece, r) {
@@ -423,6 +434,7 @@ function renderChrome() {
       else if (leg || !ed) { hint = 'Dart arm. Drag it to slide the dart along its edge.'; acts = shape + '<button data-act="dart-del" class="danger">Delete dart</button>'; }
       else {
         hint = ed.pleat ? `Pleated: ${ed.pleat.n} × ${fmt(ed.pleat.w)}, ${fmt(ed.sew)} when sewn.` : ed.gather ? `Drawstring pulls this edge in to ${fmt(ed.length * ed.gather)}.` : 'Drag the edge to move all of it.';
+        const wk = walkEdge(piece, ed.id); if (wk.length) hint = (/\d/.test(hint) ? hint + ' ' : '') + wk.map(w => w.text).join(' ');
         acts = `<b>${esc(ed.name)} · ${fmt(ed.length)}</b><button data-act="pleats" aria-pressed="${!!ed.pleat}">Pleats…</button><button data-act="drawstring" aria-pressed="${!!ed.gather}">Drawstring…</button>${straightSeg ? '<button data-act="seg-len">Length…</button>' : ''}<button data-act="seg-lock" aria-pressed="${!!piece.pts[ed.from]?.lk}">${piece.pts[ed.from]?.lk ? 'Unlock length' : 'Lock length'}</button><button data-act="seg-dir" aria-pressed="${piece.pts[ed.from]?.dr != null}">${piece.pts[ed.from]?.dr != null ? 'Unlock direction' : 'Lock direction'}</button><button data-act="glue-start">Glue to…</button>${straightEdge ? '<button data-act="unfold">Unfold (on the fold)</button>' : ''}${shape}<button data-act="dart-add">Add dart</button>`;
       }
     } else {
