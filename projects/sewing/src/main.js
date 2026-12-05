@@ -4,7 +4,7 @@ import { FIELDS, MIA, POSES, STANDARD, statureOf, withStature } from './body.js'
 import { FABRICS, fabricKey } from './cloth.js';
 import { PIECE_COLORS, SEAM_COLORS, STARTERS, bounds, cutSeams, dartSeams, edgeAt, edgeById, edges, exampleDress, mirrored, onFabric, rings, seamSides, tidy, uid } from './pattern.js';
 import { importSvg, scalePieces } from './svgimport.js';
-import { DESIGN_OPTIONS, designName, draftDesign, sketch, thumb, validDesign } from './design.js';
+import { DESIGN_OPTIONS, designName, draftDesign, shown, sketch, thumb, validDesign } from './design.js';
 import { patternPdf } from './printpdf.js';
 import { blendCorner, cutPiece, dartInfo, dartStart, gluePieces, nearestOnRing, pivotDart, cornerAt, keepLengths, reflected, setDart, spreadMany, syncFold, syncTwin, trueDart } from './surgery.js';
 import { autosave, store } from './store.js';
@@ -1218,7 +1218,7 @@ function renderDesign() {
   $('design-sketch').innerHTML = sketch(design, { figure: true });
   $('design-name').textContent = designName(design).replace(/^./, c => c.toUpperCase());
   const box = $('design-options'), left = [...box.querySelectorAll('.cards')].map(c => c.scrollLeft), top = box.scrollTop;
-  box.innerHTML = DESIGN_OPTIONS.filter(g => !g.needs || design[g.needs] !== 'none').map(g =>
+  box.innerHTML = DESIGN_OPTIONS.filter(g => shown(g, design)).map(g =>
     `<h3>${g.label}</h3><div class="cards" data-key="${g.key}">${g.options.map(([v, label]) => `<button class="card" data-v="${v}" aria-pressed="${design[g.key] === v}">${thumb(design, g.key, v)}${label}</button>`).join('')}</div>`).join('');
   [...box.querySelectorAll('.cards')].forEach((c, i) => { c.scrollLeft = left[i] || 0; }); box.scrollTop = top;
   $('design-make').disabled = design.top === 'none' && design.skirt === 'none';

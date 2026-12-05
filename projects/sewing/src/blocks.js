@@ -67,6 +67,20 @@ export function whole(half) {
   return { pts, ids };
 }
 
+/** A one-sided outline as a piece's points; s = -1 gives its mirror image. Returns { pts, ids }. */
+export function ring(list, s = 1) {
+  const ids = {}, pts = list.map((p, i) => { const { k, ...q } = p; if (k) ids[k] = i + 1; q.id = i + 1; q.x = r2(q.x * s); q.y = r2(q.y); if (q.c) q.c = q.c.map((v, j) => r2(j % 2 ? v : v * s)); return q; });
+  return { pts, ids };
+}
+/** Make the run of points list[i0] .. list[i1] one flowing curve through them (i1 may be list.length: back to the first point). */
+function through(list, i0, i1) {
+  const n = list.length, P = []; for (let i = i0; i <= i1; i++) P.push(list[i % n]);
+  for (let k = 0; k < P.length - 1; k++) {
+    const a = P[Math.max(0, k - 1)], b = P[k], c = P[k + 1], d = P[Math.min(P.length - 1, k + 2)];
+    b.c = [b.x + (c.x - a.x) / 6, b.y + (c.y - a.y) / 6, c.x - (d.x - b.x) / 6, c.y - (d.y - b.y) / 6];
+  }
+}
+
 // ---------- bodice (pp. 62-64, 77, 79, 84) ----------
 
 const NECK_WIDE = { round: 0, scoop: 4, v: 1.5, square: 3, boat: 8, sweetheart: 4 };
@@ -108,7 +122,9 @@ export function bodice(m0, opt = {}) {
 
   // waist shaping (p. 77): 12 cm on the half block for the book's figure, shared out in proportion for any other
   const need = Math.max(0, half - (m.waist / 2 + 3)), f = easy ? 0 : Math.min(1.25, need / 12);
-  const wDartB = 3.5 * f, wDartF = 4.5 * f, inB = 1.5 * f, inF = 2.5 * f;
+  // opt.shape: 'darts' (bust and waist darts), 'bust' (no waist darts), 'princess' (seams from the shoulder through the bust point)
+  const shape = easy ? 'darts' : opt.shape || 'darts', wd = shape === 'bust' ? 0 : 1;
+  const wDartB = 3.5 * f * wd, wDartF = 4.5 * f * wd, inB = 1.5 * f, inF = 2.5 * f;
   // the hip line must hold half the hip plus 2.5 cm
   const hipAdd = Math.max(0, (m.hip / 2 + 2.5 - half) / 2);
   const hemY = { crop: y5 - 8, waist: y5, hip: y7, tunic: y7 + 14, dress: y5 + m.waistToKnee - 2 }[length] ?? y5;
@@ -199,7 +215,38 @@ export function bodice(m0, opt = {}) {
     // a point on the centre line that the neckline or hem only passes through keeps the edge in one piece
     return { pts: w.pts, ids: w.ids, cuts, nextPt: next };
   };
-  return { front: finish(front, wdF), back: finish(back, wdB), armhole: { fu, fl, bu, bl, H }, m };
+  const hem = { f: hemF.x, b: sidePtsB[sidePtsB.length - 1].x, y: hemY, drop: hemY - y5 };
+  if (shape === 'princess') {
+    // Princess seams (the bust dart moved to the shoulder and carried on through the waist dart, pp. 86-87): each side
+    // of the seam is one leg of the bust dart and one side of the waist dart, so the side panel is the draft before the
+    // dart was moved, and the centre panel is the draft with it closed.
+    const P = { en: 'princess seam' }, back1 = q => rot(q, bp, -a);
+    const line = (x, w, tipY, sgn, drop) => {
+      if (hemY <= y5 + 0.01) { const ww = w * Math.max(0, (hemY - tipY) / (y5 - tipY)), hx = x + sgn * ww / 2; return [{ x: hx, y: hemY + drop(hx) }]; }
+      const low = Math.min(y5 + 12, hemY - 3);
+      return [{ x: x + sgn * w / 2, y: y5 }, { x, y: low }, { x, y: hemY }];
+    };
+    const M = [lerp(neckPt[0], shTip[0], 0.5), lerp(neckPt[1], shTip[1], 0.5)], M1 = back1(M);
+    const inF2 = line(bp[0], wDartF, bp[1], -1, dropF), outF = line(bp[0], wDartF, bp[1], 1, dropF);
+    const cf = [...neckF, { x: neckPt[0], y: neckPt[1], k: 'sh', en: 'shoulder' }, { x: M[0], y: M[1], k: 'pr', ...P }, { x: bp[0], y: bp[1], smooth: true },
+      ...inF2.map((q, i) => (i === inF2.length - 1 ? { ...q, k: 'hem', en: 'hem' } : { ...q, smooth: true })), { x: 0, y: hemY + dropF(0), smooth: true }];
+    through(cf, cf.findIndex(q => q.k === 'pr'), cf.findIndex(q => q.k === 'hem'));
+    const sf = [{ x: M1[0], y: M1[1], k: 'sh', en: 'shoulder' }, { x: f30[0], y: f30[1], k: 'arm', en: 'armhole', c: frontArm[2][1] }, { x: f31[0], y: f31[1], smooth: true, c: frontArm[1][1] }, { x: Df[0], y: Df[1], smooth: true, c: frontArm[0][1] },
+      { x: sideF, y: y2, k: 'side', en: 'side seam' }, ...sidePtsF.map(q => ({ ...q })),
+      ...outF.reverse().map((q, i) => (i === 0 ? { ...q, k: 'pr', ...P } : { ...q, smooth: true })), { x: bp[0], y: bp[1], smooth: true }];
+    through(sf, sf.findIndex(q => q.k === 'pr'), sf.length);
+    const xd = x14 / 2, tipB = y2 + 1, Mb = [lerp(neckB[0], b11[0], 0.5), lerp(neckB[1], b11[1], 0.5)];
+    const inB2 = line(xd, wDartB, tipB, -1, () => 0), outB = line(xd, wDartB, tipB, 1, () => 0);
+    const cb = [{ x: 0, y: ndB, smooth: true, c: [neckB[0] * 0.75, ndB], en: 'neckline' }, { x: neckB[0], y: neckB[1], k: 'sh', en: 'shoulder' }, { x: Mb[0], y: Mb[1], k: 'pr', ...P }, { x: xd, y: tipB, smooth: true },
+      ...inB2.map((q, i) => (i === inB2.length - 1 ? { ...q, k: 'hem', en: 'hem' } : { ...q, smooth: true })), { x: 0, y: hemY, smooth: true }];
+    through(cb, cb.findIndex(q => q.k === 'pr'), cb.findIndex(q => q.k === 'hem'));
+    const sb = [{ x: Mb[0], y: Mb[1], k: 'sh', en: 'shoulder' }, { x: b11[0], y: b11[1], k: 'arm', en: 'armhole', c: backArm[2][1] }, { x: b16[0], y: b16[1], smooth: true, c: backArm[1][1] }, { x: Db[0], y: Db[1], smooth: true, c: backArm[0][1] },
+      { x: sideB, y: y2, k: 'side', en: 'side seam' }, ...sidePtsB.map(q => ({ ...q })),
+      ...outB.reverse().map((q, i) => (i === 0 ? { ...q, k: 'pr', ...P } : { ...q, smooth: true })), { x: xd, y: tipB, smooth: true }];
+    through(sb, sb.findIndex(q => q.k === 'pr'), sb.length);
+    return { panels: { cf: whole(cf), sf: s => ring(sf, s), cb: whole(cb), sb: s => ring(sb, s) }, armhole: { fu, fl, bu, bl, H }, hem, m };
+  }
+  return { front: finish(front, wdF), back: finish(back, wdB), armhole: { fu, fl, bu, bl, H }, hem, m };
 }
 
 // ---------- one-piece sleeve (p. 70) ----------
@@ -240,8 +287,8 @@ export function sleeve(m0, arm, opt = {}) {
 // ---------- skirt (pp. 24, 26, 34) ----------
 
 /** kind: 'straight' | 'aline'; len: skirt length. Returns { front, back } each { pts, ids } with edges waist, side seams, hem. */
-export function skirt(m0, kind, len) {
-  const m = measures(m0), hd = m.waistToHip;
+export function skirt(m0, kind, len, opt = {}) {
+  const m = measures(m0), hd = m.waistToHip, god = opt.godet ? Math.min(opt.godet, len - hd - 3) : 0;
   function panel(isBack) {
     const hipW = m.hip / 4 + (isBack ? 1.5 : 0);                        // 5-7; the front is what is left of half the hip plus 1.5
     // 1-9 quarter waist plus 4 (two 2 cm darts); 2-15 quarter waist plus 2.5 (one dart). A straighter figure gets smaller darts.
@@ -289,11 +336,14 @@ export function skirt(m0, kind, len) {
       // the side seam curves outwards 0.5 cm between the waist and the hip
       { x: W[0], y: W[1], k: 'side', en: 'side seam', c: [(W[0] + hip[0]) / 2 + sdy / sLen, (W[1] + hip[1]) / 2 - sdx / sLen] },
       { x: hip[0], y: hip[1], smooth: true },
+      // godets: the side seam is left open below `low`, and the hem is slit half way across each quarter
+      ...(god > 0 ? [{ x: hem[0], y: len - god, k: 'low', en: 'godet seam' }] : []),
       { x: hem[0], y: hem[1], k: 'hem', en: 'hem' },
+      ...(god > 0 ? [{ x: hipW / 2 + 0.3, y: len, k: 'gA', en: 'godet seam' }, { x: hipW / 2, y: len - god, k: 'gB', en: 'godet seam' }, { x: hipW / 2 - 0.3, y: len, k: 'hem2', en: 'hem' }] : []),
       ...(slashX > 0 ? [{ x: slashX, y: len, smooth: true }] : []),
       { x: 0, y: len, smooth: true },
     ];
     return whole(pts);
   }
-  return { front: panel(false), back: panel(true) };
+  return { front: panel(false), back: panel(true), godet: god };
 }
