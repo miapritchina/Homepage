@@ -226,6 +226,16 @@ another way), upper arm and thigh (derived from bust and hip). Height is not on 
 sheet; it comes out at about 150 cm from the lengths above. The curved lengths
 (22 / 16 / 24) and the centre-front length (29) are not used yet.
 
+## Safeguards
+
+- **Seams always close.** Once the two sides of a seam have met they are welded, in groups where several seams meet.
+  A seam that a tight fit or the body holds open is closed all the same and shows as strain on the tightness map.
+- **Edits that tangle a piece are refused.** A spread or overlap, a dart, a moved dart or a glue that would make the
+  outline cross itself is undone with a message; so is a cut that would leave a sliver under 1 cm, and a spread of
+  more than 2 m.
+- **Damaged files.** A project file with points more than 30 m from the origin is refused, and a piece more than 6 m
+  across is left out of the drape.
+
 ## Known limits
 
 - Cloth does not collide with itself or with other pieces, only with the body.

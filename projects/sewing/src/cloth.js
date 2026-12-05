@@ -55,7 +55,8 @@ export function placer(piece, body, placement = piece.placement) {
  * Seams only count when both of their pieces are on the body.
  */
 export function assemble(garment, body, h = 2.2, cache = null) {
-  const placed = garment.pieces.filter(p => p.placement);
+  // (a piece more than 6 m across is a slip or a damaged file, and would need more cloth points than a browser can hold)
+  const placed = garment.pieces.filter(p => { if (!p.placement) return false; const b = bounds(p); return b.w <= 600 && b.h <= 600; });
   const byId = new Map(placed.map(p => [p.id, p]));
   const lens = new Map(placed.map(p => [p.id, Object.fromEntries(edges(p).map(e => [e.id, e.sew]))]));
   // A side of a seam may be several edges in a row; the ones whose piece is on the body take part.
@@ -268,7 +269,8 @@ export class Cloth {
       for (let k = 0; k < this.asm.held.length; k++) { const o = this.asm.held[k] * 3 + 1; if (pos[o] < this.holdY[k]) pos[o] = this.holdY[k]; }
       this.body.resolve(pos, prev, inv, n, fabric.thick ?? 0.45, fabric.friction);
       // A sewn seam is one line of cloth: once its two sides have met they are welded, so no pass above can leave holes between stitches.
-      if (aSeam === 0) weld(pos, inv, this.asm.welds, fabric.weld ?? 3);
+      // (the reach grows with time: a seam that the body or a tight fit holds open is closed all the same, and shows as strain instead)
+      if (aSeam === 0) weld(pos, inv, this.asm.welds, Math.min(12, 3 + Math.max(0, this.time - 2) * 3));
       const idt = 1 / dt;
       for (let o = 0; o < n * 3; o++) vel[o] = (pos[o] - prev[o]) * idt;
     }

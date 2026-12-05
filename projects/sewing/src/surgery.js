@@ -51,6 +51,34 @@ function crossings(ring, p, q) {
 }
 
 const flat = pts => pts.flatMap((a, i) => { const b = pts[(i + 1) % pts.length], n = a.c ? 12 : 1, o = []; for (let s = 0; s < n; s++) o.push(curveAt(a, b, s / n)); return o; });
+
+/** Whether the outline of a piece crosses itself: such a piece cannot be cut from cloth. */
+export function tangled(piece) {
+  const poly = flat(piece.pts), n = poly.length;
+  const side = (p, q, r) => Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]));
+  for (let i = 0; i < n; i++) {
+    const a = poly[i], b = poly[(i + 1) % n];
+    for (let j = i + 2; j < n; j++) {
+      if (i === 0 && j === n - 1) continue;
+      const c = poly[j], d = poly[(j + 1) % n];
+      if (Math.max(a[0], b[0]) < Math.min(c[0], d[0]) || Math.max(c[0], d[0]) < Math.min(a[0], b[0]) || Math.max(a[1], b[1]) < Math.min(c[1], d[1]) || Math.max(c[1], d[1]) < Math.min(a[1], b[1])) continue;
+      if (side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0) return true;
+    }
+  }
+  return false;
+}
+/** Run a change to a piece; if it leaves the outline crossing itself, the piece is put back and `why` is returned. */
+export function guarded(piece, why, change) {
+  const was = tangled(piece), keep = JSON.stringify([piece.pts, piece.cuts, piece.cords, piece.nextPt]);
+  const r = change();
+  if (typeof r === 'string') return r;
+  if (!was && tangled(piece)) {
+    const [pts, cuts, cords, nextPt] = JSON.parse(keep);
+    piece.pts = pts; piece.nextPt = nextPt; if (cuts) piece.cuts = cuts; else delete piece.cuts; if (cords) piece.cords = cords; else delete piece.cords;
+    return why;
+  }
+  return r;
+}
 function within(x, y, poly) {
   let c = false;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const a = poly[i], b = poly[j]; if ((a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) c = !c; }
@@ -106,6 +134,8 @@ export function cutPiece(g, piece, p, q) {
   for (const c of src.cuts || []) ((within(c[0].x, c[0].y, polyA) ? A : B).cuts ||= []).push(c);
   for (const c of src.cords || []) ((within((c.a[0] + c.b[0]) / 2, (c.a[1] + c.b[1]) / 2, polyA) ? A : B).cords ||= []).push(c);
   const ob = bounds(piece), ba = bounds(A), bb = bounds(B);
+  // a cut that only shaves off a sliver is almost always a slip of the finger
+  if (Math.min(ob.w, ob.h) >= 2) for (const [X, bx] of [[A, ba], [B, bb]]) if (Math.min(bx.w, bx.h) < 1 || Math.abs(area(X.pts)) / 2 < 3) return 'That cut would leave a sliver less than 1 cm wide. Draw it further into the piece.';
   const first = upright ? ba.cx < bb.cx : ba.cy < bb.cy, words = upright ? ['left', 'right'] : ['top', 'bottom'];
   A.name = `${piece.name} ${words[first ? 0 : 1]}`.slice(0, 60); B.name = `${piece.name} ${words[first ? 1 : 0]}`.slice(0, 60);
   // Slide the halves a little apart on the table so the cut shows; on the body they stay where they were.
@@ -276,6 +306,9 @@ export function nearestOnRing(ring, x, y) {
  * at the new place. The tip stays where it is. Returns a reason string if it cannot be done.
  */
 export function pivotDart(piece, first, x, y) {
+  return guarded(piece, 'The dart cannot open there: the outline would cross itself.', () => pivot1(piece, first, x, y));
+}
+function pivot1(piece, first, x, y) {
   if (piece.cuts || piece.cords) return 'Remove the cut-outs and drawstrings across this piece before moving a dart to another edge.';
   const n0 = piece.pts.length, ring = [...piece.pts.slice(first), ...piece.pts.slice(0, first)]; // the dart is now points 0, 1, 2
   const [A, P, B] = ring, hit = nearestOnRing(ring, x, y);
@@ -314,7 +347,12 @@ export function trueDart(ring, first) {
  * the other: volume around a point). A negative amount overlaps instead, taking volume out.
  * Edges keep their seams. Returns a reason string if it cannot be done.
  */
+const TOO_MUCH = 'That much makes the outline cross itself. Use a smaller amount, or put the slash somewhere else.';
 export function spreadPiece(piece, p, q, how, amount, follow = [], mid = null) {
+  // (a slash that is one of several is checked once, when all of them have been made)
+  return follow.length ? spread1(piece, p, q, how, amount, follow, mid) : guarded(piece, TOO_MUCH, () => spread1(piece, p, q, how, amount, follow, mid));
+}
+function spread1(piece, p, q, how, amount, follow, mid) {
   const P = [p[0] - piece.pos.x, p[1] - piece.pos.y], Q = [q[0] - piece.pos.x, q[1] - piece.pos.y];
   const hits = crossings(piece.pts, P, Q);
   if (hits.length !== 2) return hits.length < 2 ? 'The slash line has to go right across the piece.' : 'Draw the slash line so it crosses the outline only twice.';
@@ -390,12 +428,13 @@ export function spreadMany(piece, p, q, how, amount, n) {
     lines.push([[bx + dx * (at[0] - 0.4), by + dy * (at[0] - 0.4)], [bx + dx * (at[1] + 0.4), by + dy * (at[1] + 0.4)]]);
   }
   const c = (lo + hi) / 2, mid = [[P[0] - dy * c, P[1] + dx * c], [P[0] - dy * c + dx, P[1] + dx * c + dy]];
-  const keep = JSON.stringify([piece.pts, piece.cuts, piece.cords, piece.nextPt]);
+  const keep = JSON.stringify([piece.pts, piece.cuts, piece.cords, piece.nextPt]), was = tangled(piece);
   while (lines.length) {
     const [a, b] = lines.shift();
     const why = spreadPiece(piece, [a[0] + piece.pos.x, a[1] + piece.pos.y], [b[0] + piece.pos.x, b[1] + piece.pos.y], how, amount / n, [...lines, mid], mid);
     if (why) { const [pts, cuts, cords, nextPt] = JSON.parse(keep); piece.pts = pts; piece.nextPt = nextPt; if (cuts) piece.cuts = cuts; if (cords) piece.cords = cords; return why; }
   }
+  if (!was && tangled(piece)) { const [pts, cuts, cords, nextPt] = JSON.parse(keep); piece.pts = pts; piece.nextPt = nextPt; if (cuts) piece.cuts = cuts; if (cords) piece.cords = cords; return TOO_MUCH; }
   return null;
 }
 

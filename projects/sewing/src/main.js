@@ -6,7 +6,7 @@ import { PIECE_COLORS, SEAM_COLORS, STARTERS, bounds, cutSeams, dartSeams, edgeA
 import { importSvg, scalePieces } from './svgimport.js';
 import { DESIGN_OPTIONS, designName, draftDesign, shown, sketch, thumb, validDesign } from './design.js';
 import { patternPdf } from './printpdf.js';
-import { blendCorner, cutPiece, dartInfo, dartStart, gluePieces, nearestOnRing, pivotDart, cornerAt, keepLengths, reflected, setDart, spreadMany, syncFold, syncTwin, trueDart } from './surgery.js';
+import { blendCorner, cutPiece, dartInfo, dartStart, gluePieces, guarded, nearestOnRing, pivotDart, cornerAt, keepLengths, reflected, setDart, spreadMany, syncFold, syncTwin, tangled, trueDart } from './surgery.js';
 import { autosave, store } from './store.js';
 import { reportError } from './telemetry.js';
 import { createView2D } from './view2d.js';
@@ -118,8 +118,10 @@ const app = {
     const a = app.pendingEdge;
     if (a.p === pid) { toast(a.e === eid ? 'Now tap an edge of another piece.' : 'Glue joins two different pieces. Tap an edge of another piece.'); return; }
     app.pendingEdge = null; app.mode = null;
-    const A = app.piece(a.p), B = app.piece(pid), r = A && B ? gluePieces(app.doc.garment, A, a.e, B, eid) : 'Those pieces are gone.';
+    const A0 = app.piece(a.p), g0 = app.doc.garment, keep = JSON.stringify([g0.pieces, g0.seams]), was = !!A0 && tangled(A0);
+    const A = A0, B = app.piece(pid), r = A && B ? gluePieces(g0, A, a.e, B, eid) : 'Those pieces are gone.';
     if (typeof r === 'string') { toast(r); return render(); }
+    if (!was && tangled(A)) { [g0.pieces, g0.seams] = JSON.parse(keep); toast('Glued along those edges the two pieces would overlap. Choose the edges that meet.'); return render(); }
     app.sel = { piece: A.id, pt: null, seg: null, ring: 0, cord: null, seam: null };
     pruneSeams(); app.commit();
     toast(`Glued into one piece, “${A.name}”.`);
@@ -561,6 +563,7 @@ async function spreadDialog(p, q) {
     m => ({ how: m.querySelector('[name=how]').value, n: Math.max(1, Math.min(12, Math.round(val(m.querySelector('[name=n]'))) || 1)), amount: val(m.querySelector('[name=v]')) * f * +m.querySelector('[name=dir]').value }));
   app.cutPts = []; app.mode = null;
   if (!res || !piece || !(Math.abs(res.amount) > 0)) return render();
+  if (Math.abs(res.amount) > 200) { toast('That is more than 2 m. Use a smaller amount.'); return render(); }
   const why = spreadMany(piece, p, q, res.how, res.amount, res.n);
   if (why) { toast(why); return render(); }
   app.sel.pt = app.sel.seg = null; pruneSeams(); app.commit();
@@ -745,7 +748,8 @@ function act(name, target) {
     case 'pt-del': ring.splice(app.sel.pt, 1); app.sel.pt = null; pruneSeams(); return app.commit();
     case 'dart-rot': case 'dart-edit': {
       const first = dartStart(ring, app.sel.pt), d = dartInfo(ring, first), f = app.doc.mannequin.units === 'in' ? 2.54 : 1, u = f > 1 ? 'in' : 'cm';
-      if (name === 'dart-rot') { setDart(ring, first, { w: d.w, len: d.len, ang: Math.max(-75, Math.min(75, Math.round(d.ang / 5) * 5 + +target.dataset.v)) }); return app.commit(); }
+      const DART = 'A dart that size would cross the outline of the piece. Make it smaller.';
+      if (name === 'dart-rot') { const why = guarded(piece, DART, () => setDart(ring, first, { w: d.w, len: d.len, ang: Math.max(-75, Math.min(75, Math.round(d.ang / 5) * 5 + +target.dataset.v)) })); if (typeof why === 'string') return toast(why); return app.commit(); }
       return openModal(
         `<h3>Dart</h3>
          <label class="field"><span>Dart value (width at the edge)</span><span class="num"><input name="w" type="number" inputmode="decimal" step="any" min="0.1" required value="${+(d.w / f).toFixed(2)}"><i>${u}</i></span></label>
@@ -754,7 +758,7 @@ function act(name, target) {
          <p class="note">Angle 0 points the dart square to its edge. A rotated dart has arms of different length: true it afterwards.</p>
          <div class="row end"><button class="btn" data-cancel>Cancel</button><button class="btn primary">Apply</button></div>`,
         m => ({ w: val(m.querySelector('[name=w]')) * f, len: val(m.querySelector('[name=l]')) * f, ang: val(m.querySelector('[name=a]')) }))
-        .then(v => { if (v && v.w > 0 && v.len > 0 && Math.abs(v.ang) <= 75) { setDart(ring, first, v); app.commit(); } });
+        .then(v => { if (v && v.w > 0 && v.len > 0 && Math.abs(v.ang) <= 75) { const why = guarded(piece, DART, () => setDart(ring, first, v)); if (typeof why === 'string') return toast(why); app.commit(); } });
     }
     case 'dart-move': app.mode = 'dart-move'; return render();
     case 'dart-add': {
@@ -1036,11 +1040,11 @@ function exportProject() {
 /** Check a garment that came from a file, and tidy the parts that end up in markup. */
 function validGarment(g) {
   const id = v => typeof v === 'string' && /^[\w-]{1,64}$/.test(v), colour = v => (typeof v === 'string' && /^#[0-9a-f]{3,8}$/i.test(v) ? v : null);
-  const num = v => Number.isFinite(v);
+  const num = v => Number.isFinite(v), near = v => num(v) && Math.abs(v) <= 3000;
   if (!g || !Array.isArray(g.pieces) || !Array.isArray(g.seams) || g.pieces.length > 200) return false;
   for (const p of g.pieces) {
-    if (!p || !id(p.id) || !Array.isArray(p.pts) || p.pts.length < 2 || p.pts.length > 2000 || !p.pos || !num(p.pos.x) || !num(p.pos.y)) return false;
-    const okPt = q => q && num(q.x) && num(q.y) && Number.isInteger(q.id) && (!q.c || (Array.isArray(q.c) && (q.c.length === 2 || q.c.length === 4) && q.c.every(num)));
+    if (!p || !id(p.id) || !Array.isArray(p.pts) || p.pts.length < 2 || p.pts.length > 2000 || !p.pos || !near(p.pos.x) || !near(p.pos.y)) return false;
+    const okPt = q => q && near(q.x) && near(q.y) && Number.isInteger(q.id) && (!q.c || (Array.isArray(q.c) && (q.c.length === 2 || q.c.length === 4) && q.c.every(near)));
     if (!p.pts.every(okPt)) return false;
     if (p.cuts !== undefined && !(Array.isArray(p.cuts) && p.cuts.length <= 40 && p.cuts.every(c => Array.isArray(c) && c.length >= 2 && c.length <= 400 && c.every(okPt)))) return false;
     const all = [p.pts, ...(p.cuts || [])].flat();
@@ -1072,7 +1076,7 @@ $('file-project').addEventListener('change', async e => {
   try {
     if (file.size > 8e6) throw new Error('That file is too large to be a Calico project.');
     const d = JSON.parse(await file.text());
-    if ((d.app !== 'calico' && d.app !== 'toile') || !validGarment(d.garment)) throw new Error('That is not a Calico project file.');
+    if (!d || (d.app !== 'calico' && d.app !== 'toile') || !validGarment(d.garment)) throw new Error('That is not a Calico project file.');
     app.doc.garment = { ...emptyGarment(), ...d.garment };
     if (d.mannequin && d.mannequin.m) {
       const m = { ...MIA };

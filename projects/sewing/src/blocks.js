@@ -128,7 +128,8 @@ export function bodice(m0, opt = {}) {
   const wDartB = 3.5 * f * wd, wDartF = 4.5 * f * wd, inB = 1.5 * f, inF = 2.5 * f;
   // the hip line must hold half the hip plus 2.5 cm
   const hipAdd = Math.max(0, (m.hip / 2 + 2.5 - half) / 2);
-  const hemY = { crop: y5 - 8, waist: y5, hip: y7, tunic: y7 + 14, dress: y5 + m.waistToKnee - 2 }[length] ?? y5;
+  // (a cropped hem stays 3 cm clear of the bust dart, which opens 5 cm below the underarm)
+  const hemY = { crop: Math.min(y5, Math.max(y5 - 8, y2 + 8)), waist: y5, hip: y7, tunic: y7 + 14, dress: y5 + m.waistToKnee - 2 }[length] ?? y5;
   const flare = length === 'dress' ? 3 : length === 'tunic' ? 1.5 : 0;
 
   // neckline of the design, on the shoulder line
@@ -238,18 +239,45 @@ export function bodice(m0, opt = {}) {
     // Kimono: the sleeve is cut in one with the bodice. The overarm seam carries on from the shoulder, the underarm seam
     // runs from the wrist to a lowered underarm and curves into the side seam. The bust dart is left unsewn: it opens into the underarm, as ease.
     const { below, half: wH } = opt.kimono;
+    let underLen = null;
     const build = (list, sidePts, under, wdOpen) => {
-      const iSh = list.findIndex(q => q.k === 'sh'), N = list[iSh], T = list[iSh + 1], l = Math.hypot(T.x - N.x, T.y - N.y), dx = (T.x - N.x) / l, dy = (T.y - N.y) / l;
-      const WT = [T.x + dx * (H + below), T.y + dy * (H + below)], WB = [WT[0] - dy * wH, WT[1] + dx * wH], nx = sidePts[0];
+      const iSh = list.findIndex(q => q.k === 'sh'), N = list[iSh], T = list[iSh + 1], l = Math.hypot(T.x - N.x, T.y - N.y), nx = sidePts[0];
+      let dx = (T.x - N.x) / l, dy = (T.y - N.y) / l;
       const s1 = Math.hypot(nx.x - under[0], nx.y - under[1]) || 1, U = [under[0] + (nx.x - under[0]) / s1 * 3, under[1] + (nx.y - under[1]) / s1 * 3];
-      const l1 = Math.hypot(WB[0] - U[0], WB[1] - U[1]) || 1, l2 = Math.hypot(nx.x - U[0], nx.y - U[1]) || 1, r1 = Math.min(8, l1 * 0.4), r2x = Math.min(8, l2 * 0.5);
+      const wrist = () => { const WT = [T.x + dx * (H + below), T.y + dy * (H + below)]; return [WT, [WT[0] - dy * wH, WT[1] + dx * wH]]; };
+      // The front shoulder has turned with the bust dart, so its sleeve would hang at another angle and its underarm seam would
+      // not match the back's: the front sleeve is swung about the shoulder point until the two seams are the same length.
+      if (underLen !== null) {
+        const a0 = Math.atan2(dy, dx), len = t => { dx = Math.cos(a0 + t); dy = Math.sin(a0 + t); const WB = wrist()[1]; return Math.hypot(WB[0] - U[0], WB[1] - U[1]); };
+        // the nearest angle, either way, at which the length is right
+        const d0 = len(0) - underLen; let best = 0;
+        scan: for (let k = 1; k <= 35; k++) for (const sg of [1, -1]) {
+          if ((len(sg * k * 0.02) - underLen) * (len(sg * (k - 1) * 0.02) - underLen) <= 0) {
+            let lo = sg * (k - 1) * 0.02, hi = sg * k * 0.02; const sLo = Math.sign(len(lo) - underLen) || Math.sign(d0) || 1;
+            for (let q = 0; q < 30; q++) { const mid = (lo + hi) / 2; if (Math.sign(len(mid) - underLen) === sLo) lo = mid; else hi = mid; }
+            best = (lo + hi) / 2; break scan;
+          }
+        }
+        len(best);
+      }
+      const [WT, WB] = wrist();
+      // a very short sleeve cannot be swung far enough: its cuff is made wider or narrower on the front instead
+      if (underLen !== null && Math.abs(Math.hypot(WB[0] - U[0], WB[1] - U[1]) - underLen) > 0.2) {
+        const along = (U[0] - WT[0]) * -dy + (U[1] - WT[1]) * dx, off2 = (U[0] - WT[0]) ** 2 + (U[1] - WT[1]) ** 2 - along * along;
+        const w = Math.max(5, along - Math.sqrt(Math.max(0, underLen * underLen - off2)));
+        WB[0] = WT[0] - dy * w; WB[1] = WT[1] + dx * w;
+      }
+      const l1 = Math.hypot(WB[0] - U[0], WB[1] - U[1]) || 1;
+      if (underLen === null) underLen = l1;
+      const l2 = Math.hypot(nx.x - U[0], nx.y - U[1]) || 1, r1 = Math.min(8, l1 * 0.4), r2x = Math.min(8, l2 * 0.5);
       const out = [...list.slice(0, iSh), { x: N.x, y: N.y, k: 'over', en: 'overarm seam' }, { x: WT[0], y: WT[1], k: 'cuff', en: 'cuff' }, { x: WB[0], y: WB[1], k: 'side', en: 'side seam' },
         { x: U[0] + (WB[0] - U[0]) / l1 * r1, y: U[1] + (WB[1] - U[1]) / l1 * r1, smooth: true, c: U }, { x: U[0] + (nx.x - U[0]) / l2 * r2x, y: U[1] + (nx.y - U[1]) / l2 * r2x, smooth: true },
         ...sidePts.map(q => ({ ...q })), ...(wdOpen || []), { ...list[list.length - 1] }];
       list.splice(0, list.length, ...out);
       return [T.x, T.y, Math.atan2(dy, dx) * 180 / Math.PI];
     };
-    kimono = { f: build(front, sidePtsF, [sideF, y2], wdF?.open), b: build(back, sidePtsB, [sideB, y2], wdB?.open) };
+    const kb = build(back, sidePtsB, [sideB, y2], wdB?.open);
+    kimono = { f: build(front, sidePtsF, [sideF, y2], wdF?.open), b: kb };
   }
   const finish = (halfPts, wd) => {
     const w = whole(halfPts); let next = w.pts.length + 1;
