@@ -451,7 +451,7 @@ function renderChrome() {
       const n = g.seams.indexOf(seam) + 1;
       hint = `Seam ${n}: ${info.label} (${fmt(info.ea.length)} and ${fmt(info.eb.length)}${info.diff > 0.1 ? `, ${fmt(info.diff)} of ease` : ', true'}).`;
       acts = (info.warn && !seam.ok ? `<span class="warn">These edges are not true: they differ by ${fmt(info.diff)}. The longer one will be eased or gathered in.</span><button data-act="seam-keep">Keep seam</button>` : '')
-        + '<button data-act="seam-add">Add another edge</button>' + pullButtons('gather', seam.g) + `<button data-act="seam-flip">Reverse direction</button><button data-act="seam-del" class="danger">Remove seam</button>`;
+        + '<button data-act="seam-add">Add another edge</button>' + pullButtons('gather', seam.g) + `<button data-act="seam-neck" aria-pressed="${seam.via === 'neck'}">Tie behind neck</button><button data-act="seam-flip">Reverse direction</button><button data-act="seam-del" class="danger">Remove seam</button>`;
     } else hint = 'Tap an edge, then the edge to sew it to. Tap a coloured edge to change its seam.';
   }
   // only steps in progress and figures are shown; the standing tips would sit on top of the work
@@ -797,6 +797,7 @@ function act(name, target) {
     case 'sew-cancel': app.pendingEdge = app.joinSeam = null; return render();
     case 'seam-add': app.joinSeam = seam.id; return render();
     case 'seam-keep': seam.ok = true; return app.commit();
+    case 'seam-neck': if (seam.via) delete seam.via; else seam.via = 'neck'; app.commit(); return toast(seam.via ? 'In the drape this seam is taken round the neck and tied at the back, like halter straps.' : 'The seam is sewn straight across again.');
     case 'seam-flip': { const cur = view3d.debug().asm.seams.find(s => s.id === seam.id); seam.rev = !(cur ? cur.rev : seam.rev); return app.commit(); }
     case 'seam-del': g.seams = g.seams.filter(s => s !== seam); app.sel.seam = null; return app.commit();
     case 'rot-l': pl.rot = (pl.rot || 0) + 5; return app.commit();
@@ -982,7 +983,7 @@ function validGarment(g) {
   const end = e => e && id(e.p) && Number.isInteger(e.e);
   g.seams = g.seams.filter(s => s && id(s.id) && end(s.a) && end(s.b));
   for (const s of g.seams) for (const k of ['ax', 'bx']) { const more = Array.isArray(s[k]) ? s[k].filter(end).slice(0, 12).map(e => ({ p: e.p, e: e.e })) : []; if (more.length) s[k] = more; else delete s[k]; }
-  for (const s of g.seams) { s.color = colour(s.color) || SEAM_COLORS[0]; s.rev = s.rev === true || s.rev === false ? s.rev : null; if (!(num(s.g) && s.g >= 0.3 && s.g < 1)) delete s.g; }
+  for (const s of g.seams) { s.color = colour(s.color) || SEAM_COLORS[0]; s.rev = s.rev === true || s.rev === false ? s.rev : null; if (!(num(s.g) && s.g >= 0.3 && s.g < 1)) delete s.g; if (s.via !== 'neck') delete s.via; }
   g.name = String(g.name || 'Untitled garment').slice(0, 60);
   g.fabric = FABRICS[g.fabric] ? g.fabric : 'medium';
   if (!id(g.id)) g.id = newId();

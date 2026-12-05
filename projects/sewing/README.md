@@ -108,6 +108,8 @@ and blending, flow through, cut and spread, pivot.
   bar, or under the body).
 - **Several pieces on one side of a seam**: Sew tool, tap the seam, **Add another edge**,
   then tap the edge. It joins the shorter side, end to end with the edges already there.
+- **Halter straps**: Sew tool, tap the seam that joins the two strap ends, **Tie behind neck**. In the drape the
+  ends are led round the sides of the neck and held at the nape, so the garment hangs from them.
 - **Gathered seam**: Sew tool, tap a seam and pick **Pull in to**. Sewing a long edge to
   a shorter one also gathers the long one.
 - **Pose**: Standing, T-pose, Arms up or Sitting (on a flat stool with no back), from

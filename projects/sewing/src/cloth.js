@@ -42,7 +42,7 @@ export function assemble(garment, body, h = 2.2, cache = null) {
   }
 
   const parts = [], stretch = [], bend = [], ties = [], rows = [], folds = [];
-  const held = [];
+  const held = [], nape = [];
   let count = 0;
   for (const piece of placed) {
     const key = JSON.stringify([piece.pts, piece.cuts, (piece.cords || []).map(c => [c.a, c.b]), segs.get(piece.id), h]);
@@ -141,9 +141,10 @@ export function assemble(garment, body, h = 2.2, cache = null) {
     A.ids.forEach((i, k) => join(i, B.ids[nearest(tb, A.t[k])]));
     B.ids.forEach((j, k) => join(A.ids[nearest(A.t, tb[k])], j));
     if (sm.g > 0 && sm.g < 1) for (const c of [...ca, ...cb]) if (!c.pleated) { c.part.pull(c.loc, sm.g); c.part.cord(c.loc, sm.g); }
+    if (sm.via === 'neck') nape.push(...A.ids, ...B.ids);
     seams.push({ id: sm.id, color: sm.color, pairs, rev });
   }
-  return { count, pos, parts, held: new Uint32Array(held), stretch: new Float32Array(stretch), bend: new Float32Array(bend), ties: new Float32Array(ties), rows, seamPairs: new Uint32Array(seamPairs), seams };
+  return { count, pos, parts, held: new Uint32Array(held), nape: new Uint32Array(nape), stretch: new Float32Array(stretch), bend: new Float32Array(bend), ties: new Float32Array(ties), rows, seamPairs: new Uint32Array(seamPairs), seams };
 }
 
 export class Cloth {
@@ -159,6 +160,11 @@ export class Cloth {
     this.time = 0;
     this.holdY = Float32Array.from(asm.held, i => asm.pos[i * 3 + 1] - 1.5);
     this.grabbed = -1; this.grabTarget = [0, 0, 0];
+    // A seam tied behind the neck: its points are led round the side of the neck to the nape and stay there.
+    const nb = body.snaps && body.snaps.find(sn => sn.id === 'neck-back');
+    this.napeAt = nb ? [nb.top[0] + nb.out[0] * (nb.r + 0.6), nb.top[1] - 2, nb.top[2] + nb.out[2] * (nb.r + 0.6)] : null;
+    this.napeSide = nb ? Array.from(asm.nape, i => { const x = asm.pos[i * 3] - nb.top[0]; return { way: [nb.top[0] + (x < 0 ? -1 : 1) * (nb.r + 2.5), nb.top[1] - 1, nb.top[2]], there: false }; }) : [];
+    if (nb) for (const i of asm.nape) this.inv[i] = 0;
     this.substeps = n > 5000 ? 8 : 12;
     this.crimp();
   }
@@ -202,6 +208,12 @@ export class Cloth {
         if (sp > vmax) { const k = vmax / sp; vx *= k; vy *= k; vz *= k; }
         prev[o] = pos[o]; prev[o + 1] = pos[o + 1]; prev[o + 2] = pos[o + 2];
         pos[o] += vx * dt; pos[o + 1] += vy * dt; pos[o + 2] += vz * dt;
+      }
+      if (this.napeAt) for (let k = 0; k < this.asm.nape.length; k++) {
+        const o = this.asm.nape[k] * 3, st = this.napeSide[k], t = st.there ? this.napeAt : st.way;
+        const dx = t[0] - pos[o], dy = t[1] - pos[o + 1], dz = t[2] - pos[o + 2], dd = Math.hypot(dx, dy, dz), q = dd > 0.12 ? 0.12 / dd : 1;
+        pos[o] += dx * q; pos[o + 1] += dy * q; pos[o + 2] += dz * q;
+        if (!st.there && dd < 0.6) st.there = true;
       }
       if (this.grabbed >= 0) {
         // Move the held point a bounded distance per step towards the finger.
