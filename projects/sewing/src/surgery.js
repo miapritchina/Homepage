@@ -547,13 +547,13 @@ export function syncFold(piece, at) {
   for (let j = k - 1; j >= 0; j--) {
     const m = M[j], c = j >= 1 ? rev(M[j - 1].c) : y ? rev(y.c) : (S.length && S[S.length - 1].c ? S[S.length - 1].c.slice() : null);
     if (j === 0 && !y && c && c.length === 2) [c[0], c[1]] = onto(c[0], c[1]);
-    want.push({ x: mir(m.x, m.y)[0], y: mir(m.x, m.y)[1], c, smooth: m.smooth, dart: m.dart ? 4 - m.dart : null, src: m.smooth ? null : edgeInto(j) });
+    want.push({ x: mir(m.x, m.y)[0], y: mir(m.x, m.y)[1], c, smooth: m.smooth, pin: m.pin, dart: m.dart ? 4 - m.dart : null, src: m.smooth ? null : edgeInto(j) });
   }
   const last = M[k - 1];
   if (x) { put(x, 'c', rev(last.c)); if (!x.smooth) { const src = last.smooth ? edgeInto(k - 1) : last; if (src) { put(x, 'g', src.g); put(x, 'pl', src.pl); put(x, 'lk', src.lk); } } }
   else if (last.c && last.c.length === 2) [last.c[0], last.c[1]] = onto(last.c[0], last.c[1]);
   const fill = (o, w) => {
-    o.x = w.x; o.y = w.y; put(o, 'c', w.c); put(o, 'smooth', w.smooth); put(o, 'dart', w.dart);
+    o.x = w.x; o.y = w.y; put(o, 'c', w.c); put(o, 'smooth', w.smooth); put(o, 'dart', w.dart); put(o, 'pin', w.pin);
     if (w.src) { put(o, 'g', w.src.g); put(o, 'pl', w.src.pl); put(o, 'lk', w.src.lk); if (w.src.en) o.en = w.src.en; }
   };
   if (S.length === k && S.every((o, j) => !o.smooth === !want[j].smooth)) { S.forEach((o, j) => fill(o, want[j])); return false; }
@@ -597,7 +597,7 @@ export function keepLengths(piece, at) {
   };
   // scale by s and turn by deg the whole edge about the point index o
   const change = (e, o, s, deg) => {
-    const idx = chain(e); if (idx.some(i => pts[i].dart)) return false;
+    const idx = chain(e); if (idx.some(i => pts[i].dart || (i !== o && pts[i].pin))) return false;
     const ox = pts[o].x, oy = pts[o].y, r = deg * Math.PI / 180, co = Math.cos(r) * s, si = Math.sin(r) * s;
     const tf = (x, y) => [round(ox + (x - ox) * co - (y - oy) * si), round(oy + (x - ox) * si + (y - oy) * co)];
     for (const i of idx) {

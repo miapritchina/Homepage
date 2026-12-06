@@ -251,7 +251,10 @@ export function createView2D(app, svg) {
       back();
       const x = w[0] - p.pos.x, y = w[1] - p.pos.y, tip = p.pts[(drag.first + 1) % p.pts.length];
       if (nearestOnRing(p.pts, x, y).d < 60 / view.k) { if (pivotDart(p, drag.first, x, y)) back(); else { drag.changed = true; app.sel.pt = p.pts.indexOf(tip); } }
-      app.note = drag.changed ? 'Pivoting the dart around its point.' : 'Keep your finger near the outline, away from the dart itself.';
+      // pivoting turns part of the piece: not if that would carry a pinned point away
+      const was = JSON.parse(drag.orig)[0].filter(q => q.pin), held = drag.changed && was.some(q => { const t = p.pts.find(o => o.id === q.id); return !t || Math.hypot(t.x - q.x, t.y - q.y) > 0.02; });
+      if (held) back();
+      app.note = held ? 'A pinned point would move. Pivot the other way round, or unpin it.' : drag.changed ? 'Pivoting the dart around its point.' : 'Keep your finger near the outline, away from the dart itself.';
       return app.touch();
     }
     if (drag.kind === 'pan' || drag.kind === 'tap') { view.x = drag.vx - dx; view.y = drag.vy - dy; render(); return; }

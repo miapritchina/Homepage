@@ -715,7 +715,7 @@ function act(name, target) {
       if (q.dr != null) delete q.dr; else q.dr = Math.round((((Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI) % 180) + 180) % 180 * 10) / 10;
       app.commit(); return toast(q.dr != null ? 'Direction locked: the edge can move and change length, but stays parallel to itself.' : 'Direction unlocked.');
     }
-    case 'pt-pin': { const q = ring[app.sel.pt]; if (q.pin) delete q.pin; else q.pin = 1; app.commit(); return toast(q.pin ? 'Pinned: this point stays where it is.' : 'Unpinned.'); }
+    case 'pt-pin': { const q = ring[app.sel.pt]; if (q.pin) delete q.pin; else q.pin = 1; app.commit(); return toast(q.pin ? (piece.fold ? 'Pinned on both halves: this point stays where it is.' : 'Pinned: this point stays where it is.') : 'Unpinned.'); }
     case 'pt-ang': case 'pt-sq': {
       const q = piece.pts[app.sel.pt]; if (!q || q.smooth) return;
       if (name === 'pt-ang' && q.an) { delete q.an; app.commit(); return toast('Angle unlocked.'); }
@@ -726,10 +726,13 @@ function act(name, target) {
       const i = app.sel.seg, a = ring[i], b = ring[(i + 1) % ring.length], L = Math.hypot(b.x - a.x, b.y - a.y), f = app.doc.mannequin.units === 'in' ? 2.54 : 1;
       return openModal(
         `<h3>Length</h3><label class="field"><span>Length of this line</span><span class="num"><input name="v" type="number" inputmode="decimal" step="any" min="0.1" required value="${+(L / f).toFixed(2)}"><i>${f > 1 ? 'in' : 'cm'}</i></span></label>
-         <p class="note">The line keeps its direction; its far end moves.</p>
+         <p class="note">The line keeps its direction; its far end moves (the near end, if the far one is pinned).</p>
          <div class="row end"><button class="btn" data-cancel>Cancel</button><button class="btn primary">Set length</button></div>`,
         m => val(m.querySelector('input')) * f)
-        .then(v => { if (v > 0 && L > 0) { b.x = Math.round((a.x + (b.x - a.x) * v / L) * 100) / 100; b.y = Math.round((a.y + (b.y - a.y) * v / L) * 100) / 100; const e0 = edgeAt(piece, 0, i)?.edge, q = e0 && piece.pts[e0.from]; if (q && q.lk) q.lk = Math.round(edges(piece).find(x => x.id === e0.id && !x.ring).length * 100) / 100; app.commit(); } });
+        .then(v => { if (v > 0 && L > 0) {
+          if (a.pin && b.pin) return toast('Both ends of this line are pinned. Unpin one to change its length.');
+          // the far end moves, unless it is pinned: then the near end does
+          const [s, m2] = b.pin ? [b, a] : [a, b]; m2.x = Math.round((s.x + (m2.x - s.x) * v / L) * 100) / 100; m2.y = Math.round((s.y + (m2.y - s.y) * v / L) * 100) / 100; const e0 = edgeAt(piece, 0, i)?.edge, q = e0 && piece.pts[e0.from]; if (q && q.lk) q.lk = Math.round(edges(piece).find(x => x.id === e0.id && !x.ring).length * 100) / 100; app.commit(); } });
     }
     case 'pt-move': {
       const p = ring[app.sel.pt], f = app.doc.mannequin.units === 'in' ? 2.54 : 1, u = f > 1 ? 'in' : 'cm';
