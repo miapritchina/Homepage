@@ -4,7 +4,7 @@
 // (join edges), or drawing a new piece corner by corner.
 
 import { PRINTS, printOf, svgPrint } from './prints.js';
-import { cornerAt, cutMate, dartStart, diamond, nearestOnRing, pivotDart } from './surgery.js';
+import { cornerAt, cutMate, dartStart, diamond, foldDir, nearestOnRing, onFoldLine, pivotDart } from './surgery.js';
 import { alongPoly, bounds, edgeAt, edges, onFabric, pathData, rings, seamSides } from './pattern.js';
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -131,7 +131,10 @@ export function createView2D(app, svg) {
           const on = cur && app.sel.pt === i, s = px(on ? 9 : 7);
           if (a.an && !r && !a.smooth) { const c = cornerAt(p, i), m = px(15); h += `<path class="angmark" d="M${f(a.x - c.uin[0] * m)} ${f(a.y - c.uin[1] * m)}l${f(c.uout[0] * m)} ${f(c.uout[1] * m)}l${f(c.uin[0] * m)} ${f(c.uin[1] * m)}" stroke-width="${px(1.5)}"/>`; }
           if (a.pin) h += `<circle class="pinmark" cx="${f(a.x)}" cy="${f(a.y)}" r="${px(13)}" stroke-width="${px(2)}"/>`;
-          h += a.smooth
+          const hs = s * 1.25;
+          h += !r && onFoldLine(p, a)
+            ? `<path class="pt${on ? ' on' : ''}" d="M${f(a.x)} ${f(a.y + hs * 1.1)}C${f(a.x - hs * 2)} ${f(a.y - hs * 0.2)} ${f(a.x - hs * 1.1)} ${f(a.y - hs * 1.7)} ${f(a.x)} ${f(a.y - hs * 0.6)}C${f(a.x + hs * 1.1)} ${f(a.y - hs * 1.7)} ${f(a.x + hs * 2)} ${f(a.y - hs * 0.2)} ${f(a.x)} ${f(a.y + hs * 1.1)}Z" stroke-width="${px(1.5)}"/>`
+            : a.smooth
             ? `<circle class="pt${on ? ' on' : ''}" cx="${f(a.x)}" cy="${f(a.y)}" r="${s}" stroke-width="${px(1.5)}"/>`
             : a.dart ? `<path class="pt${on ? ' on' : ''}" d="M${f(a.x)} ${f(a.y - s * 1.3)}L${f(a.x + s * 1.3)} ${f(a.y)}L${f(a.x)} ${f(a.y + s * 1.3)}L${f(a.x - s * 1.3)} ${f(a.y)}Z" stroke-width="${px(1.5)}"/>`
             : `<rect class="pt${on ? ' on' : ''}" x="${f(a.x - s)}" y="${f(a.y - s)}" width="${f(s * 2)}" height="${f(s * 2)}" stroke-width="${px(1.5)}"/>`;
@@ -203,6 +206,7 @@ export function createView2D(app, svg) {
     if (d.h === 'cutmove') { drag.kind = 'cutmove'; drag.piece = piece; drag.pts = rings(piece)[+d.r]; drag.orig = JSON.stringify(drag.pts); }
     else if (d.h === 'pt') {
       drag.kind = 'pt'; drag.piece = piece; drag.i = +d.i; drag.pts = rings(piece)[+d.r]; drag.orig = JSON.stringify(drag.pts);
+      drag.rail = !+d.r && onFoldLine(piece, drag.pts[+d.i]) ? foldDir(piece) : null; // a point on the fold line slides along it
       app.sel.pt = +d.i; app.sel.ring = +d.r; app.sel.seg = app.sel.cord = null; app.touch();
     } else if (d.h === 'ctl') { drag.kind = 'ctl'; drag.piece = piece; drag.i = +d.i; drag.c = +d.c; drag.pts = rings(piece)[+d.r]; drag.orig = JSON.stringify(drag.pts); }
     else if (d.h === 'cordend') {
@@ -215,10 +219,11 @@ export function createView2D(app, svg) {
       const hit = edgeAt(piece, +d.r, +d.i);
       if (!hit) { drag.kind = 'tap'; return; }
       drag.kind = 'edge'; drag.piece = piece; drag.pts = rings(piece)[+d.r]; drag.orig = JSON.stringify(drag.pts); drag.idx = hit.idx; drag.name = hit.edge.name;
+      drag.along = !+d.r && hit.idx.some(k => onFoldLine(piece, drag.pts[k])) ? foldDir(piece) : null;
       if (hit.edge.dart) {
         // A dart slides along the edge it sits on, all three of its points together.
         const pts = drag.pts, n = pts.length, first = (+d.i - (pts[+d.i].dart - 1) + n) % n, A = pts[first], B = pts[(first + 2) % n], l = Math.hypot(B.x - A.x, B.y - A.y) || 1;
-        drag.idx = [first, (first + 1) % n, (first + 2) % n]; drag.along = [(B.x - A.x) / l, (B.y - A.y) / l];
+        drag.idx = [first, (first + 1) % n, (first + 2) % n]; drag.along = [(B.x - A.x) / l, (B.y - A.y) / l]; drag.slide = true;
       }
     }
     else if (d.h === 'edge') { drag.kind = 'tap'; }
@@ -278,9 +283,10 @@ export function createView2D(app, svg) {
         o[j].c.forEach((v, c) => { const mine = o[j].c.length === 2 ? me && next : c < 2 ? me : next; q.c[c] = v + (mine ? (c % 2 ? sy : sx) : 0); });
       });
       const how = [sy ? `${app.fmt(Math.abs(sy))} ${sy > 0 ? 'down' : 'up'}` : '', sx ? `${app.fmt(Math.abs(sx))} ${sx > 0 ? 'right' : 'left'}` : ''].filter(Boolean).join(', ');
-      app.note = drag.along ? `Sliding the dart ${app.fmt(Math.hypot(sx, sy))} along the edge.` : how ? `Moving ${drag.name}: ${how}.` : '';
+      app.note = drag.slide ? `Sliding the dart ${app.fmt(Math.hypot(sx, sy))} along the edge.` : how ? `Moving ${drag.name}: ${how}.` : '';
     } else {
-      const o = JSON.parse(drag.orig), pts = drag.pts, n = pts.length, sx = Math.round(dx * 4) / 4, sy = Math.round(dy * 4) / 4;
+      const o = JSON.parse(drag.orig), pts = drag.pts, n = pts.length; let sx = Math.round(dx * 4) / 4, sy = Math.round(dy * 4) / 4;
+      if (drag.kind === 'pt' && drag.rail) { const m = Math.round((dx * drag.rail[0] + dy * drag.rail[1]) * 4) / 4; sx = drag.rail[0] * m; sy = drag.rail[1] * m; }
       if (drag.kind === 'cutmove') {
         pts.forEach((q, j) => { q.x = o[j].x + sx; q.y = o[j].y + sy; if (o[j].c) q.c = o[j].c.map((v, c) => v + (c % 2 ? sy : sx)); });
         app.note = `Moving the ${n === 4 ? 'dart' : 'cut-out'}: ${[sy ? `${app.fmt(Math.abs(sy))} ${sy > 0 ? 'down' : 'up'}` : '', sx ? `${app.fmt(Math.abs(sx))} ${sx > 0 ? 'right' : 'left'}` : ''].filter(Boolean).join(', ') || 'drag'}.`;

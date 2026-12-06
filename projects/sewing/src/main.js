@@ -7,7 +7,7 @@ import { PIECE_COLORS, SEAM_COLORS, STARTERS, bounds, cutSeams, dartSeams, edgeA
 import { importSvg, scalePieces } from './svgimport.js';
 import { DESIGN_OPTIONS, designName, draftDesign, redraft, shown, sketch, thumb, validDesign } from './design.js';
 import { patternPdf } from './printpdf.js';
-import { blendCorner, cutPiece, dartInfo, dartStart, gluePieces, guarded, nearestOnRing, pivotDart, cornerAt, cutMate, diamond, keepLengths, mirrorCut, reflected, setDart, spreadMany, syncCut, syncFold, syncTwin, tangled, trueDart } from './surgery.js';
+import { blendCorner, cutPiece, dartInfo, dartStart, gluePieces, guarded, nearestOnRing, onFoldLine, pivotDart, cornerAt, cutMate, diamond, keepLengths, mirrorCut, reflected, setDart, spreadMany, syncCut, syncFold, syncTwin, tangled, trueDart } from './surgery.js';
 import { autosave, store } from './store.js';
 import { reportError } from './telemetry.js';
 import { createView2D } from './view2d.js';
@@ -479,10 +479,11 @@ function renderChrome() {
       else if (p.dart) { hint = 'Dart point.'; acts = '<button data-act="dart-del" class="danger">Delete dart</button>'; }
       else if (r) { hint = cutHint; acts = `${cutActs()}<button data-act="pt-del" class="danger"${ring.length <= 3 ? ' disabled' : ''}>Delete point</button>`; }
       else {
-        hint = p.smooth ? 'A round point lies inside an edge.' : 'A square point is a corner: edges start and end at corners. Blending it makes the line flow through.';
+        const onF = !r && onFoldLine(piece, p);
+        hint = onF && p.smooth ? 'This point is on the fold line and slides along it. Make it a curve handle to get one curve across the fold.' : p.smooth ? 'A round point lies inside an edge. As a curve handle it bends the line without lying on it.' : 'A square point is a corner: edges start and end at corners. Blending it makes the line flow through.';
         const ca = p.smooth ? null : cornerAt(piece, app.sel.pt);
         if (ca) hint = `Corner of ${Math.round(ca.deg)}°${p.an ? ', locked' : ''}${p.pin ? ', pinned' : ''}.`; else if (p.pin) hint = 'Pinned point.';
-        acts = `${ca ? `<b>${Math.round(ca.deg)}°</b>` : ''}<button data-act="pt-move"${p.pin ? ' disabled' : ''}>Move by…</button><button data-act="pt-pin" aria-pressed="${!!p.pin}">${p.pin ? 'Unpin' : 'Pin point'}</button>${ca ? `<button data-act="pt-ang" aria-pressed="${!!p.an}">${p.an ? 'Unlock angle' : 'Lock angle'}</button><button data-act="pt-sq">Square corner</button>` : ''}${p.smooth ? '<button data-act="edge-curve">Curve through points</button>' : ''}<button data-act="pt-kind">${p.smooth ? 'Make corner' : 'Blend'}</button><button data-act="pt-del" class="danger"${ring.length <= 3 ? ' disabled' : ''}>Delete point</button>`;
+        acts = `${ca ? `<b>${Math.round(ca.deg)}°</b>` : ''}<button data-act="pt-move"${p.pin ? ' disabled' : ''}>Move by…</button><button data-act="pt-pin" aria-pressed="${!!p.pin}">${p.pin ? 'Unpin' : 'Pin point'}</button>${ca ? `<button data-act="pt-ang" aria-pressed="${!!p.an}">${p.an ? 'Unlock angle' : 'Lock angle'}</button><button data-act="pt-sq">Square corner</button>` : ''}${p.smooth ? '<button data-act="pt-handle">Make curve handle</button><button data-act="edge-curve">Curve through points</button>' : ''}<button data-act="pt-kind">${p.smooth ? 'Make corner' : 'Blend'}</button><button data-act="pt-del" class="danger"${ring.length <= 3 ? ' disabled' : ''}>Delete point</button>`;
       }
     } else if (app.sel.seg !== null && ring[app.sel.seg]) {
       const a = ring[app.sel.seg], leg = a.dart === 1 || a.dart === 2, ed = edgeAt(piece, r, app.sel.seg)?.edge;
@@ -900,8 +901,26 @@ function act(name, target) {
       }
       return app.commit();
     }
+    case 'pt-handle': {
+      // the point becomes the handle of one curve between its neighbours
+      const n = ring.length, i = app.sel.pt, p = ring[i], P = ring[(i - 1 + n) % n];
+      if (!p || !p.smooth || p.dart || n < 4) return;
+      P.c = [p.x, p.y]; ring.splice(i, 1);
+      app.sel.pt = null; app.sel.seg = ring.indexOf(P);
+      app.commit(); return toast('One curve now, with this point as its handle. Drag the handle to bend the line.');
+    }
     case 'seg-curve': {
       const i = app.sel.seg, a = ring[i], b = ring[(i + 1) % ring.length];
+      // a line that ends at a round point on the fold: curving it gives one curve across the fold, its handle on the fold line
+      const fi = !a.c && !app.sel.ring && piece.fold ? [i, (i + 1) % ring.length].find(k => ring[k].smooth && !ring[k].dart && onFoldLine(piece, ring[k])) : undefined;
+      if (fi !== undefined && ring.length > 4) {
+        const n = ring.length, P = ring[(fi - 1 + n) % n], N = ring[(fi + 1) % n], F = ring[fi];
+        if (!P.c && !F.c) {
+          P.c = [F.x + (N.y - P.y) * 0.12, F.y - (N.x - P.x) * 0.12]; ring.splice(fi, 1);
+          app.sel.seg = ring.indexOf(P);
+          app.commit(); return toast('One curve across the fold. Drag its handle along the fold line to bend it.');
+        }
+      }
       if (a.c) delete a.c; else a.c = [(a.x + b.x) / 2 + (b.y - a.y) * 0.12, (a.y + b.y) / 2 - (b.x - a.x) * 0.12];
       return app.commit();
     }

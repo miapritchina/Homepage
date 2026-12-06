@@ -511,6 +511,9 @@ export function syncCut(piece, mate) {
   });
   return 'moved';
 }
+/** Whether a point of a piece on the fold lies on the fold line; and the direction of that line. */
+export const onFoldLine = (piece, q) => !!(piece && piece.fold && q) && Math.abs(foldLine(piece.fold).off(q.x, q.y)) <= 0.05;
+export const foldDir = piece => (piece.fold.u || [0, 1]);
 /** For a four-cornered cut-out (a diamond dart): which two points are its ends, and its width and length. */
 export function diamond(ring) {
   if (!ring || ring.length !== 4 || ring.some(q => q.c)) return null;

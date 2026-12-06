@@ -123,6 +123,8 @@ and blending, flow through, cut and spread, pivot.
 | Truing a seam (walking) | Shape tool, tap a sewn edge: its length, the length it is sewn to and the difference are shown, and follow as you reshape. The Sew tool shows the same for a tapped seam. |
 | Blending, flow through | Tap a corner point, **Blend**. |
 | Half block, cut on the fold | Tap the centre front or back edge, **Unfold (on the fold)**; or tap a whole piece, **On the fold**. The fold line can be at any angle; it is drawn dash-dot, and reshaping either half reshapes the other. **Unlink fold** frees them. |
+| One curve across the fold (neckline, hem) | A point on the fold line is drawn as a heart and only slides along the fold. Tap the line beside it, **Make curved**: the heart goes and the two halves become one curve whose handle sits on the fold line. Or tap the heart, **Make curve handle**. |
+| A point as a curve handle | Tap a round point, **Make curve handle**: the point leaves the line and becomes the handle of one curve between its neighbours. |
 
 - **Curve through points**: tap a round point (or a line next to one), **Curve through points**: the whole edge,
   from corner to corner, becomes one flowing curve through its points. **Make curved** bends a single line.
