@@ -489,7 +489,7 @@ function renderChrome() {
       const a = ring[app.sel.seg], leg = a.dart === 1 || a.dart === 2, ed = edgeAt(piece, r, app.sel.seg)?.edge;
       const straightSeg = !a.c && !r && !leg, straightEdge = ed && !ed.dart && ed.chains.length === 1 && ed.poly.length === 2;
       const b2 = ring[(app.sel.seg + 1) % ring.length], many = !leg && (a.smooth || b2.smooth) && !a.dart && !b2.dart;
-      const shape = `<button data-act="seg-add">Add point</button><button data-act="seg-curve">${a.c ? 'Make straight' : 'Make curved'}</button>${many ? '<button data-act="edge-curve">Curve through points</button>' : ''}`;
+      const shape = `<button data-act="seg-add">Add point</button><button data-act="seg-curve">${a.c ? 'Make straight' : 'Make curved'}</button>${a.c && a.c.length === 4 ? '<button data-act="seg-one">One handle</button>' : ''}${many ? '<button data-act="edge-curve">Curve through points</button>' : ''}`;
       if (r) { hint = cutHint; acts = cutActs() + shape; }
       else if (leg || !ed) { hint = 'Dart arm. Drag it to slide the dart along its edge.'; acts = shape + '<button data-act="dart-del" class="danger">Delete dart</button>'; }
       else {
@@ -895,10 +895,25 @@ function act(name, target) {
       const run = [s0]; while (run[run.length - 1] !== e0 && run.length <= n) run.push((run[run.length - 1] + 1) % n);
       if (run.length < 3) return toast('Add a point to the edge first, then curve through it.');
       const P = run.map(i => ring[i]);
+      // Each stretch gets one handle: where the directions of the line at its two ends cross. The direction at a point
+      // follows its two neighbours; at the ends of the edge it mirrors the other end of that stretch. Where the line
+      // changes its bend inside a stretch the directions do not cross ahead, and the handle is set by the nearest fit.
+      const unit = (x, y) => { const l = Math.hypot(x, y) || 1; return [x / l, y / l]; }, r2 = v => Math.round(v * 100) / 100;
+      const T = P.map((q, k) => (k > 0 && k < P.length - 1 ? unit(P[k + 1].x - P[k - 1].x, P[k + 1].y - P[k - 1].y) : null));
+      const mirror = (t, a, b) => { const [ux, uy] = unit(b.x - a.x, b.y - a.y), d = t[0] * ux + t[1] * uy; return [2 * d * ux - t[0], 2 * d * uy - t[1]]; };
       for (let k = 0; k + 1 < P.length; k++) {
-        const p0 = P[Math.max(0, k - 1)], p1 = P[k], p2 = P[k + 1], p3 = P[Math.min(P.length - 1, k + 2)];
-        p1.c = [p1.x + (p2.x - p0.x) / 6, p1.y + (p2.y - p0.y) / 6, p2.x - (p3.x - p1.x) / 6, p2.y - (p3.y - p1.y) / 6].map(v => Math.round(v * 100) / 100);
+        const p1 = P[k], p2 = P[k + 1], t1 = T[k] || mirror(T[k + 1], p1, p2), t2 = T[k + 1] || mirror(T[k], p1, p2);
+        const dx = p2.x - p1.x, dy = p2.y - p1.y, L = Math.hypot(dx, dy), det = t1[0] * t2[1] - t1[1] * t2[0];
+        const u = Math.abs(det) > 1e-4 ? (dx * t2[1] - dy * t2[0]) / det : -1, v = Math.abs(det) > 1e-4 ? (dx * t1[1] - dy * t1[0]) / det : -1;
+        if (u > 0 && v > 0 && u < 3 * L && v < 3 * L) p1.c = [r2(p1.x + t1[0] * u), r2(p1.y + t1[1] * u)];
+        else p1.c = [r2((p1.x + p2.x) / 2 + (t1[0] - t2[0]) * L / 4), r2((p1.y + p2.y) / 2 + (t1[1] - t2[1]) * L / 4)];
       }
+      return app.commit();
+    }
+    case 'seg-one': {
+      // two handles into one: the single-handle curve nearest to this one
+      const a = ring[app.sel.seg], b = ring[(app.sel.seg + 1) % ring.length]; if (!a.c || a.c.length !== 4) return;
+      a.c = [Math.round((3 * (a.c[0] + a.c[2]) - a.x - b.x) * 25) / 100, Math.round((3 * (a.c[1] + a.c[3]) - a.y - b.y) * 25) / 100];
       return app.commit();
     }
     case 'pt-handle': {
