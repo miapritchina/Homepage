@@ -196,6 +196,42 @@ export function bodice(m0, opt = {}) {
     { x: 0, y: hemY + dropF(0), smooth: true },
   ];
   // the curve controls above run shoulder -> underarm, so each belongs to the point it leaves
+  // opt.bust: { at: 'shoulder' | 'armhole' | 'neck' | 'waist', gathers } moves the bust dart by pivoting about the bust
+  // point (p. 84): the side dart closes, and the part of the outline between it and the new place swings round.
+  let gathered = null;
+  if (opt.bust && opt.bust.at && opt.bust.at !== 'side' && dart > 1 && !opt.raglan && !opt.kimono && shape !== 'princess') {
+    const at = opt.bust.at, i1 = front.findIndex(q => q.dart === 1), turn = (q, ang) => { [q.x, q.y] = rot([q.x, q.y], bp, ang); if (q.c) { const c = []; for (let k = 0; k < q.c.length; k += 2) c.push(...rot([q.c[k], q.c[k + 1]], bp, ang)); q.c = c; } return q; };
+    const mouth = (A, B) => { const mx = (A.x + B.x) / 2 - bp[0], my = (A.y + B.y) / 2 - bp[1], l = Math.hypot(mx, my) || 1, back = Math.min(3, l * 0.3); return { x: bp[0] + mx / l * back, y: bp[1] + my / l * back, dart: 2 }; };
+    const open = (X0, X1) => (opt.bust.gathers ? [{ ...X0, smooth: true }, { ...X1, smooth: true }] : [{ ...X0, dart: 1 }, mouth(X0, X1), { ...X1, dart: 3 }]);
+    let w = 0, key = null;
+    if (at === 'waist' && hemY <= y5 + 0.01) {
+      // everything from the dart down to the new place on the hem swings up
+      // (if there is a waist dart already, the bust dart is added to it)
+      const iH = front.findIndex(q => q.k === 'hem'), H = front[iH], C = front[front.length - 1], t = Math.max(0.15, Math.min(0.85, (H.x - bp[0]) / (H.x - C.x || 1)));
+      const iW = front.findIndex((q, i) => i > iH && q.dart === 1), Xa = iW >= 0 ? front[iW] : { x: lerp(H.x, C.x, t), y: lerp(H.y, C.y, t) }, Xb = iW >= 0 ? front[iW + 2] : Xa;
+      const X = { x: Xb.x, y: Xb.y }, moved = front.slice(i1 + 3, iH + 1).map(q => turn({ ...q }, a)), X1 = turn({ x: Xa.x, y: Xa.y }, a);
+      front.splice(i1, front.length - i1, ...moved, ...open(X1, X), C);
+      w = Math.hypot(X1.x - X.x, X1.y - X.y); key = 'hem';
+    } else if (at !== 'waist') {
+      let j, X0, X1;
+      if (at === 'armhole') { j = front.findIndex(q => q.k === 'arm') + 1; const q = front[j]; X0 = { x: q.x, y: q.y }; X1 = { x: q.x, y: q.y, c: q.c }; key = 'arm'; }
+      else if (at === 'shoulder') { j = front.findIndex(q => q.k === 'sh'); const A = front[j], B = front[j + 1]; X0 = { x: (A.x + B.x) / 2, y: (A.y + B.y) / 2 }; X1 = { ...X0 }; front.splice(j + 1, 0, null); j++; key = 'sh'; }
+      else {
+        // the neckline is cut in two half way along its last stretch
+        j = front.findIndex(q => q.k === 'sh'); const A = front[j - 1], B = front[j], cs = A.c ? (A.c.length === 4 ? [[A.c[0], A.c[1]], [A.c[2], A.c[3]]] : [A.c]) : [];
+        const row0 = [[A.x, A.y], ...cs, [B.x, B.y]]; let row = row0; const lft = [row[0]], rgt = [row[row.length - 1]];
+        while (row.length > 1) { row = row.slice(1).map((q, i) => [lerp(row[i][0], q[0], 0.5), lerp(row[i][1], q[1], 0.5)]); lft.push(row[0]); rgt.unshift(row[row.length - 1]); }
+        if (A.c) A.c = lft.slice(1, -1).flat();
+        X0 = { x: row[0][0], y: row[0][1] }; X1 = { ...X0, ...(A.c ? { c: rgt.slice(1, -1).flat() } : {}) }; front.splice(j, 0, null); key = 'neck';
+      }
+      // everything from the new place round to the dart swings down, closing the dart in the side seam
+      const i1b = front.findIndex(q => q && q.dart === 1), moved = front.slice(j + 1, i1b).map(q => turn({ ...q }, -a));
+      turn(X1, -a);
+      front.splice(j, i1b + 3 - j, ...open(X0, X1), ...moved);
+      w = Math.hypot(X1.x - X0.x, X1.y - X0.y);
+    }
+    if (key && opt.bust.gathers) gathered = { key, w };
+  }
 
   // ----- back -----
   const dirB = [b11[0] - nb, b11[1]], slB = Math.hypot(dirB[0], dirB[1]), nwB = Math.min(wide, slB - 3), neckB = [nb + dirB[0] / slB * nwB, dirB[1] / slB * nwB];
@@ -316,7 +352,7 @@ export function bodice(m0, opt = {}) {
     through(sb, sb.findIndex(q => q.k === 'pr'), sb.length);
     return { panels: { cf: whole(cf), sf: s => ring(sf, s), cb: whole(cb), sb: s => ring(sb, s) }, armhole: { fu, fl, bu, bl, H }, hem, m };
   }
-  return { front: finish(front, wdF), back: finish(back, wdB), armhole: { fu, fl, bu, bl, H }, hem, raglan, kimono, m };
+  return { front: finish(front, wdF), back: finish(back, wdB), armhole: { fu, fl, bu, bl, H }, hem, raglan, kimono, gathered, m };
 }
 
 // ---------- one-piece sleeve (p. 70) ----------
@@ -436,6 +472,59 @@ export function skirt(m0, kind, len, opt = {}) {
     return whole(pts);
   }
   return { front: panel(false), back: panel(true), godet: god };
+}
+
+// ---------- trousers (pp. 44-48) ----------
+
+/** Flat width of the leg at the knee and at the ankle (cm), for each leg shape. */
+export const LEGS = { straight: [24.6, 22], tapered: [21, 16], bootcut: [21, 25], wide: [31, 32], culottes: [40, 46] };
+/**
+ * The trouser block: one front and one back leg, each drawn about its crease line (x = 0), the side seam at +x, y down
+ * from the waist. opt: { kind (a key of LEGS), len (waist to hem), drop (how far below the natural waist the top is cut),
+ * easy (no darts: the waist is as wide as the hip, for elastic) }.
+ * Returns { front, back: lists for ring(), rise, len, waist: the waist the top edge is drafted to }.
+ */
+export function trousers(m0, opt = {}) {
+  const m = measures(m0), drop = opt.drop || 0, floor = m0.waistToFloor || m.waistToKnee * 1.75;
+  const R0 = Math.max(m.waistToHip + 4, 0.29 * floor + 3), R = R0 - drop, hd = Math.max(2, m.waistToHip - drop), full = floor - 5 - drop;
+  const len = opt.below != null ? R + opt.below : Math.max(R + 3, Math.min(full, (opt.len || full + drop) - drop)), yK = R + (full - R) / 2 - 5;
+  const waist = lerp(m.waist, m.hip, Math.min(1, drop / m.waistToHip)), [kw, bw] = LEGS[opt.kind] || LEGS.straight;
+  const a5 = m.hip / 12 + 1.5, fk = m.hip / 16 + 0.5, spare = (m.hip - waist) / 4;
+  function leg(isBack) {
+    const add = isBack ? 1 : 0, cx = isBack ? -0.75 * a5 : -a5;                       // the centre line: 5-6-7, or 16-17-18 on the back
+    const hipX = cx + m.hip / 4 + (isBack ? 1.5 : 0.5), forkX = isBack ? -a5 - fk - (fk / 2 + 0.5) : -a5 - fk, forkY = R + (isBack ? 0.5 : 0);
+    const kn = kw / 2 - 0.5 + 0.8 + add, bt = bw / 2 - 0.5 + add;                     // half widths at the knee and the hem
+    // the leg seams as lines through the hip (or fork), the knee and the hem; a short leg is cut across them
+    const at = (pts, y) => { for (let i = 1; i < pts.length; i++) if (y <= pts[i][1] || i === pts.length - 1) return lerp(pts[i - 1][0], pts[i][0], (y - pts[i - 1][1]) / (pts[i][1] - pts[i - 1][1] || 1)); };
+    const sideLine = [[hipX, hd], [kn, yK], [bt, full]], inLine = [[forkX, forkY], [-kn, yK], [-bt, full]];
+    const dartW = opt.easy ? 0 : Math.max(0, Math.min(isBack ? 3.5 : 2, spare * (isBack ? 0.55 : 0.35))), W0 = isBack ? [cx + 2, -2] : [cx + 1, 0];
+    let W1, darts = [];
+    if (opt.easy) { W0[0] = cx; W1 = [hipX, 0]; }
+    else {
+      const L = waist / 4 + 0.5 + dartW; W1 = [W0[0] + Math.sqrt(Math.max(1, L * L - W0[1] * W0[1])), 0];
+      if (W1[0] > hipX) W1[0] = hipX;
+      if (dartW > 0.5) {
+        const wl = Math.hypot(W1[0] - W0[0], W1[1] - W0[1]), ux = (W1[0] - W0[0]) / wl, uy = (W1[1] - W0[1]) / wl, mid = isBack ? wl / 2 : Math.max(dartW, Math.min(wl - dartW, -W0[0] / ux)), dl = Math.min(isBack ? 12 : 10, hd - 2);
+        darts = [{ x: W0[0] + ux * (mid - dartW / 2), y: W0[1] + uy * (mid - dartW / 2), dart: 1 }, { x: W0[0] + ux * mid - uy * dl, y: W0[1] + uy * mid + ux * dl, dart: 2 }, { x: W0[0] + ux * (mid + dartW / 2), y: W0[1] + uy * (mid + dartW / 2), dart: 3 }];
+      }
+    }
+    const short = len < yK - 2, sdx = hipX - W1[0], sL = Math.hypot(sdx, hd) || 1;
+    const midIn = [(forkX - kn) / 2 + (isBack ? 1.25 : 0.75) * 2, (forkY + yK) / 2];
+    return [
+      { x: W0[0], y: W0[1], k: 'waist', en: 'waist', hd: 1, ...(opt.easy ? { g: r2((waist / 4 + 0.5) / (hipX - cx)) } : {}) },
+      ...darts,
+      { x: W1[0], y: W1[1], k: 'side', en: 'side seam', c: [(W1[0] + hipX) / 2 + hd / sL * 0.6, hd / 2 - sdx / sL * 0.6] },
+      { x: hipX, y: hd, smooth: true },
+      ...(short ? [] : [{ x: kn, y: yK, smooth: true }]),
+      { x: at(sideLine, len), y: len, k: 'hem', en: 'hem' },
+      { x: at(inLine, len), y: len, k: 'inside', en: 'inside leg' },
+      ...(short ? [] : [{ x: -kn, y: yK, smooth: true, c: midIn }]),
+      // the crutch seam: a curve from the fork into the centre line at the hip, then straight up to the waist
+      { x: forkX, y: forkY, k: 'crutch', en: 'crutch seam', c: [cx, forkY] },
+      { x: cx, y: isBack ? R / 2 : hd, smooth: true },
+    ];
+  }
+  return { front: leg(false), back: leg(true), rise: R, len, waist };
 }
 
 // ---------- corset ----------

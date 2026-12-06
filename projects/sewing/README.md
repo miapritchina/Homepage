@@ -34,8 +34,10 @@ npx http-server ..   # then open /sewing/
 
 **Design** (a tab on a phone, a button in the top bar on a wider screen) builds a garment from prebuilt
 elements, each shown as a small flat sketch: a top (fitted, relaxed or a corset), its shaping, collar, neckline, sleeves and length
-(cropped to a knee-length shift dress), and a skirt (straight, A-line, flared, gathered, a hip yoke
-with a gathered panel, godets, or a wrap) and its length. The drafts follow Winifred Aldrich, *Metric Pattern Cutting for Women's Wear* (6th edition), and live in
+(cropped to a knee-length shift dress), a skirt (straight, A-line, a quarter, half or full circle, six panels, eight
+gores, gathered, a hip yoke with a gathered panel, godets, or a wrap), its length and hem, trousers, and how the waist
+is finished. The choices are split the way the pattern books split them: a sleeve, for instance, is a length, a head,
+a fullness and a hem or cuff, each chosen on its own. The drafts follow Winifred Aldrich, *Metric Pattern Cutting for Women's Wear* (6th edition), and live in
 `src/blocks.js` with the book's point numbers in the comments:
 
 A garment drafted here remembers its design. Opening **Design** again shows that design; change a part (the sleeve,
@@ -56,15 +58,36 @@ over the shoulder to the top of the back seam, where a short edge is marked off 
 - **Sleeves**: the one-piece sleeve block (p. 70), drafted from the measured armscye of that bodice, then cut or
   spread for the style (pp. 128-131).
 - **Straight and A-line skirts**: the basic skirt block (p. 24) and its A-line adaptation, where darts are closed to
-  open the hem (p. 34). **Gathered** and **flared** follow p. 172.
+  open the hem (p. 34). **Gathered** and the **circular skirts** follow p. 172: a quarter, a half or a whole circle,
+  cut as a front and a back. The half and the whole circle are put on flat round the waist and fall from there, so
+  drape them in the T-pose, or they land on the hands.
+- **Six panels** hang straight and **eight gores** flare; every gore is the same, an equal share of the waist and the
+  hip, shaped over the hip at both sides. Calico's own simple draft, not the book's panel lines.
+- **Peplum** is a skirt length: any skirt cut 16 cm long and sewn to the hem of the top. A **frill** on the hem is a
+  strip half as long again as the hem, gathered onto it.
+- **Trousers**: the trouser block (pp. 44-46), a front and a back for each leg drawn about the crease line, with the
+  leg shapes of p. 48 (straight, tapered, bootcut, wide) and flared culottes as a very wide leg. Lengths: shorts,
+  knee, cropped, full. *On the hips* cuts the top 6 cm lower. Trousers are not joined to a top.
+- **Waist finish**, for trousers and for a skirt that is not sewn to a top: a faced waist (nothing added), a
+  **straight waistband** opening at the left side, a **shaped waistband** cut as a curved front and back, or
+  **elasticated**: no darts, the waist as wide as the hips and gathered onto a band the length of the waist.
 
 - **Shaping** of a fitted top: bust and waist darts, the bust dart alone, or **princess seams** from the shoulder
   through the bust point and the waist dart (pp. 86-87), which make six panels.
+- **Bust dart**: where the front is one piece with a set-in armhole, the dart can be moved from the side seam to the
+  shoulder, the armhole, the neckline or the waist by pivoting about the bust point (p. 84), and in the shoulder,
+  neckline or waist it can be **gathers** instead of a dart (p. 91): the edge is that much longer and is drawn in.
+- **Sleeves** are chosen in parts. *Length*: cap to long. *Head*: plain or gathered. *Fullness*: straight, flared,
+  very full, **lantern** (two sections, widest at the seam between them, p. 130) or a **flared lower section** (p. 129).
+  *Hem and cuff*: plain, gathered, a narrow cuff or a wide one. So a bishop sleeve is long, flared, with a narrow
+  cuff; a puff sleeve is short, gathered at the head, flared, with a gathered hem. Designs saved with the old sleeve
+  names open as the same sleeve.
 - **Sleeve cut**: set-in, **raglan** (the shoulder above a line from the neck to the balance point of the armscye
   goes to the sleeve, which gets a shoulder dart), or **kimono** (sleeve and bodice in one piece, the bust dart left
-  unsewn as ease). **Band cuffs** fit set-in and raglan sleeves.
+  unsewn as ease). Cuffs fit set-in and raglan sleeves.
 - **Collars**: stand, mandarin (open at the centre front) and funnel, each a straight band the length of the
-  neckline. A collar sets the neckline to round.
+  neckline, and **Peter Pan**: a flat ring whose inner edge is the neckline, open at the centre front, which lies on
+  the shoulders. A collar sets the neckline to round.
 - **Corset**: a close-fitting bodice in six panels (2 cm of ease round the waist) that takes every bodice option:
   neckline, collar, set-in sleeves, cuffs and length. With the **Strapless** neckline it is drafted without shoulders:
   six panels from above the bust to the high hip with no ease, each as wide at every level as its share

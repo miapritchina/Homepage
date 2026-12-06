@@ -222,7 +222,9 @@ function mirrorEnd(end) {
   const [px, py] = f.u ? f.p : [f.ax, 0], [ux, uy] = f.u || [0, 1];
   const mir = ([x, y]) => { const d = (x - px) * uy - (y - py) * ux; return [x - 2 * d * uy, y + 2 * d * ux]; };
   const near = (q, r) => Math.hypot(q[0] - r[0], q[1] - r[1]) < 0.3, a = mir(ed.poly[0]), b = mir(ed.poly[ed.poly.length - 1]);
-  const hit = edges(p).find(e => e.ring === ed.ring && !e.dart === !ed.dart && near(e.poly[0], b) && near(e.poly[e.poly.length - 1], a));
+  // (the mirror image of an edge of a cut-out is an edge of the cut-out's own mirror image, which is another ring)
+  const hit = edges(p).find(e => !e.dart === !ed.dart && ((e.ring === ed.ring && near(e.poly[0], b) && near(e.poly[e.poly.length - 1], a))
+    || (ed.ring > 0 && e.ring > 0 && e.ring !== ed.ring && ((near(e.poly[0], b) && near(e.poly[e.poly.length - 1], a)) || (near(e.poly[0], a) && near(e.poly[e.poly.length - 1], b))))));
   return hit ? { p: p.id, e: hit.id } : null;
 }
 const endKey = e => `${e.p}:${e.e}`;
