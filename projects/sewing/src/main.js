@@ -7,7 +7,7 @@ import { PIECE_COLORS, SEAM_COLORS, STARTERS, bounds, cutSeams, dartSeams, edgeA
 import { importSvg, scalePieces } from './svgimport.js';
 import { DESIGN_OPTIONS, designName, draftDesign, redraft, shown, sketch, thumb, validDesign } from './design.js';
 import { patternPdf } from './printpdf.js';
-import { blendCorner, cutPiece, dartInfo, dartStart, gluePieces, guarded, nearestOnRing, pivotDart, cornerAt, keepLengths, reflected, setDart, spreadMany, syncFold, syncTwin, tangled, trueDart } from './surgery.js';
+import { blendCorner, cutPiece, dartInfo, dartStart, gluePieces, guarded, nearestOnRing, pivotDart, cornerAt, cutMate, diamond, keepLengths, mirrorCut, reflected, setDart, spreadMany, syncCut, syncFold, syncTwin, tangled, trueDart } from './surgery.js';
 import { autosave, store } from './store.js';
 import { reportError } from './telemetry.js';
 import { createView2D } from './view2d.js';
@@ -46,6 +46,13 @@ const app = {
     const piece = app.piece(app.sel.piece);
     if (piece && !(app.sel.ring > 0)) keepLengths(piece, app.sel.pt);
     if (piece && piece.fold && !(app.sel.ring > 0) && syncFold(piece, app.sel.pt ?? app.sel.seg)) { app.sel.pt = app.sel.seg = null; pruneSeams(); }
+    // a cut-out on a folded piece has a mirror image on the other half, which follows it
+    const m = app.mate;
+    if (m && piece && piece.fold && app.sel.ring === m.r && piece.id === m.piece) {
+      const sewnUp = edges(piece).some(e => e.ring === m.r && sewn(piece, e.id));
+      // (the pairing is kept while the points last: looked up again by position it would be lost whenever two points met)
+      if (syncCut(piece, m) === 'rebuilt') { pruneSeams(); if (sewnUp) sewCut(piece, m.k); app.mate = cutMate(piece, m.r); }
+    } else if (m && !(piece && app.sel.ring === m.r && piece.id === m.piece)) app.mate = null;
     syncTwin(app.doc.garment, piece);
   },
   touch() { app.link(); render(); },
@@ -180,8 +187,8 @@ function restore(s) {
   app.pendingEdge = null; app.mode = null; app.cutPts = [];
   autosave.save(app.doc); render();
 }
-const undo = () => { if (undoStack.length > 1) { redoStack.push(undoStack.pop()); restore(undoStack[undoStack.length - 1]); } };
-const redo = () => { if (redoStack.length) { const s = redoStack.pop(); undoStack.push(s); restore(s); } };
+const undo = () => { app.mate = null; if (undoStack.length > 1) { redoStack.push(undoStack.pop()); restore(undoStack[undoStack.length - 1]); } };
+const redo = () => { app.mate = null; if (redoStack.length) { const s = redoStack.pop(); undoStack.push(s); restore(s); } };
 
 // ---------- helpers ----------
 
@@ -442,7 +449,9 @@ function renderChrome() {
   } else if (!g.pieces.length) hint = 'No pieces yet. Add one with “+ Piece”, or load the example dress from there.';
   else if (app.tool === 'edit') {
     const r = piece ? app.sel.ring || 0 : 0, ring = piece && (rings(piece)[r] || piece.pts), cord = piece && app.sel.cord !== null && piece.cords?.[app.sel.cord];
-    const cutActs = () => (edges(piece).some(e => e.ring === r && sewn(piece, e.id)) ? '' : '<button data-act="cut-sew">Sew closed as a dart</button>') + '<button data-act="cut-del" class="danger">Delete cut-out</button>';
+    const dia = r ? diamond(ring) : null, both = r && piece.fold && cutMate(piece, r) ? ' The same dart on the other half follows.' : '';
+    const cutHint = (dia ? 'Diamond dart. Drag the handle in its middle to move all of it. The two side points move together; each end point sets the length on its side.' : 'Cut-out. Drag the handle in its middle to move all of it, or a point to reshape it.') + both;
+    const cutActs = () => (dia ? `<b>Diamond dart · value ${fmt(dia.w)}, ${fmt(dia.len)} long</b>` : '') + '<button data-act="cut-rot" data-v="-5" aria-label="Turn the cut-out left by 5 degrees">⟲ Turn</button><button data-act="cut-rot" data-v="5" aria-label="Turn the cut-out right by 5 degrees">Turn ⟳</button>' + (edges(piece).some(e => e.ring === r && sewn(piece, e.id)) ? '' : '<button data-act="cut-sew">Sew closed as a dart</button>') + `<button data-act="cut-del" class="danger">Delete ${dia ? 'dart' : 'cut-out'}</button>`;
     if (!piece) hint = 'Tap a piece to reshape it: move its edges and points, cut it, glue it, pleat it.';
     else if (app.mode === 'cut') {
       hint = app.cutPts.length > 1 ? 'Drag a mark along the outline, or tap the outline, to move the seam line. Press Cut when it is right.' : app.cutPts.length ? 'Now tap the outline where the new seam line should end.' : 'Adding a seam line: tap the outline where it should start, then where it should end.';
@@ -468,7 +477,7 @@ function renderChrome() {
         acts = `<b>Dart · value ${fmt(d.w)}, ${fmt(d.len)} long</b>${off ? '<button data-act="dart-true" class="primary">True dart</button>' : ''}<button data-act="dart-rot" data-v="-5" aria-label="Swing the dart left by 5 degrees">⟲ Swing</button><button data-act="dart-rot" data-v="5" aria-label="Swing the dart right by 5 degrees">Swing ⟳</button><button data-act="dart-edit">Size and angle…</button><button data-act="dart-move">Pivot around its point</button><button data-act="dart-del" class="danger">Delete dart</button>`;
       }
       else if (p.dart) { hint = 'Dart point.'; acts = '<button data-act="dart-del" class="danger">Delete dart</button>'; }
-      else if (r) { hint = 'Point of a cut-out. Drag it to reshape the cut-out.'; acts = `<button data-act="pt-del" class="danger"${ring.length <= 3 ? ' disabled' : ''}>Delete point</button>${cutActs()}`; }
+      else if (r) { hint = cutHint; acts = `${cutActs()}<button data-act="pt-del" class="danger"${ring.length <= 3 ? ' disabled' : ''}>Delete point</button>`; }
       else {
         hint = p.smooth ? 'A round point lies inside an edge.' : 'A square point is a corner: edges start and end at corners. Blending it makes the line flow through.';
         const ca = p.smooth ? null : cornerAt(piece, app.sel.pt);
@@ -480,20 +489,21 @@ function renderChrome() {
       const straightSeg = !a.c && !r && !leg, straightEdge = ed && !ed.dart && ed.chains.length === 1 && ed.poly.length === 2;
       const b2 = ring[(app.sel.seg + 1) % ring.length], many = !leg && (a.smooth || b2.smooth) && !a.dart && !b2.dart;
       const shape = `<button data-act="seg-add">Add point</button><button data-act="seg-curve">${a.c ? 'Make straight' : 'Make curved'}</button>${many ? '<button data-act="edge-curve">Curve through points</button>' : ''}`;
-      if (r) { hint = 'Edge of a cut-out.'; acts = shape + cutActs(); }
+      if (r) { hint = cutHint; acts = cutActs() + shape; }
       else if (leg || !ed) { hint = 'Dart arm. Drag it to slide the dart along its edge.'; acts = shape + '<button data-act="dart-del" class="danger">Delete dart</button>'; }
       else {
         hint = ed.pleat ? `Pleated: ${ed.pleat.n} × ${fmt(ed.pleat.w)}, ${fmt(ed.sew)} when sewn.` : ed.gather ? `Drawstring pulls this edge in to ${fmt(ed.length * ed.gather)}.` : 'Drag the edge to move all of it.';
         const wk = walkEdge(piece, ed.id); if (wk.length) hint = (/\d/.test(hint) ? hint + ' ' : '') + wk.map(w => w.text).join(' ');
         acts = `<b>${esc(ed.name)} · ${fmt(ed.length)}</b>${straightSeg ? '<button data-act="seg-len">Length…</button>' : ''}<button data-act="seg-lock" aria-pressed="${!!piece.pts[ed.from]?.lk}">${piece.pts[ed.from]?.lk ? 'Unlock length' : 'Lock length'}</button><button data-act="seg-dir" aria-pressed="${piece.pts[ed.from]?.dr != null}">${piece.pts[ed.from]?.dr != null ? 'Unlock direction' : 'Lock direction'}</button><button data-act="seg-hold" aria-pressed="${!!piece.pts[ed.from]?.hd}">${piece.pts[ed.from]?.hd ? 'Release from body' : 'Hold at body'}</button><button data-act="glue-start">Glue to…</button>${straightEdge ? '<button data-act="unfold">Unfold (on the fold)</button>' : ''}${shape}<button data-act="dart-add">Add dart</button>`;
       }
-    } else {
+    } else if (r && ring) { hint = cutHint; acts = cutActs(); }
+    else {
       hint = twin ? 'Linked to its mirror image: reshape one and the other follows.' : 'Drag the piece to move it, or an edge or a point to reshape it. Tap an edge for darts or glue.';
-      acts = `<b>${esc(piece.name)}</b><button data-act="cut-start">Cut</button><button data-act="spread-start">Cut and spread</button>${mirrorBtn}<button data-act="dart-add">Dart</button><button data-act="diamond-add">Diamond dart</button><button data-act="rename">Rename</button><button data-act="dup">Duplicate</button><label class="swatch" title="Colour"><input type="color" data-act="color" value="${esc(piece.color)}"></label><button data-act="print-menu" aria-haspopup="menu">${PRINTS[printOf(piece) || 'plain'].label} ▾</button><button data-act="del" class="danger">Delete</button>`;
+      acts = `<b>${esc(piece.name)}</b><button data-act="cut-start">Cut</button><button data-act="spread-start">Cut and spread</button>${mirrorBtn}<button data-act="dart-add">Dart</button><button data-act="diamond-add">Diamond dart</button><button data-act="dup">Duplicate</button>`;
     }
   } else if (app.tool === 'move') {
     hint = piece ? (piece.placement ? 'Drag the piece on the body to slide it. Turn it, or bring it closer, with the buttons.' : 'Choose where this piece goes on the body.') : 'Tap a piece to put it on the body.';
-    if (piece) acts = `<b>${esc(piece.name)}</b>${placeBtn}${piece.placement ? PLACE_ACTS : ''}`;
+    if (piece) acts = `<b>${esc(piece.name)}</b>${placeBtn}${piece.placement ? PLACE_ACTS : ''}<button data-act="rename">Rename</button><label class="swatch" title="Colour"><input type="color" data-act="color" value="${esc(piece.color)}"></label><button data-act="print-menu" aria-haspopup="menu">${PRINTS[printOf(piece) || 'plain'].label} ▾</button><button data-act="del" class="danger">Delete</button>`;
   } else if (app.tool === 'sew') {
     const seam = g.seams.find(s => s.id === app.sel.seam), info = seam && seamInfo(seam);
     const pend = app.pendingEdge && app.piece(app.pendingEdge.p), pe = pend && edgeById(pend, app.pendingEdge.e), cord = piece && app.sel.cord != null && piece.cords?.[app.sel.cord];
@@ -523,7 +533,7 @@ function renderChrome() {
 
   // 3D hints and actions
   let a3 = '';
-  if (!running && piece && (app.tool === 'edit' || app.tool === 'move') && !app.mode && app.sel.pt == null && app.sel.seg == null && app.sel.cord == null) a3 = piece.placement ? placeBtn + PLACE_ACTS : placeBtn;
+  if (!running && piece) a3 = piece.placement ? placeBtn + PLACE_ACTS : placeBtn;
   bar($('actions3d'), a3);
 }
 
@@ -653,6 +663,7 @@ function copyOwnSeams(from, to) {
 function act(name, target) {
   const g = app.doc.garment, piece = app.piece(app.sel.piece), seam = g.seams.find(s => s.id === app.sel.seam);
   const pl = piece && piece.placement, ring = piece && (rings(piece)[app.sel.ring || 0] || piece.pts);
+  app.mate = piece && piece.fold && app.sel.ring > 0 ? cutMate(piece, app.sel.ring) : null;
   switch (name) {
     case 'rename': return askText('Rename piece', 'Name', piece.name).then(v => { if (v) { piece.name = v; app.commit(); } });
     case 'fold-on': {
@@ -830,10 +841,21 @@ function act(name, target) {
       (piece.cuts ||= []).push([mk(cx, cy - hh), mk(cx + 1.5, cy), mk(cx, cy + hh), mk(cx - 1.5, cy)]);
       sewCut(piece, piece.cuts.length);
       app.sel.ring = piece.cuts.length; app.sel.pt = 0; app.sel.seg = app.sel.cord = null;
+      if (piece.fold) {
+        // on the fold the dart is cut on both halves, unless it sits on the fold line itself
+        const twinCut = mirrorCut(piece, app.sel.ring), far = Math.min(...twinCut.map(q => Math.min(...piece.cuts[app.sel.ring - 1].map(t => Math.hypot(t.x - q.x, t.y - q.y)))));
+        if (far > 1 && twinCut.every(q => onFabric(piece, q.x, q.y))) { piece.cuts.push(twinCut); sewCut(piece, piece.cuts.length); }
+      }
       return app.commit();
     }
-    case 'cut-sew': if (!sewCut(piece, app.sel.ring)) toast('Only a cut-out with two or four corners can be closed in one go. Use the Sew tool to join the others edge by edge.'); return app.commit();
-    case 'cut-del': piece.cuts.splice(app.sel.ring - 1, 1); if (!piece.cuts.length) delete piece.cuts; app.sel.ring = 0; app.sel.pt = app.sel.seg = null; pruneSeams(); return app.commit();
+    case 'cut-rot': {
+      const a = +target.dataset.v * Math.PI / 180, cx = ring.reduce((t, q) => t + q.x, 0) / ring.length, cy = ring.reduce((t, q) => t + q.y, 0) / ring.length;
+      const turn = (x, y) => [Math.round((cx + (x - cx) * Math.cos(a) - (y - cy) * Math.sin(a)) * 100) / 100, Math.round((cy + (x - cx) * Math.sin(a) + (y - cy) * Math.cos(a)) * 100) / 100];
+      for (const q of ring) { [q.x, q.y] = turn(q.x, q.y); if (q.c) q.c = q.c.length === 2 ? turn(q.c[0], q.c[1]) : [...turn(q.c[0], q.c[1]), ...turn(q.c[2], q.c[3])]; }
+      return app.commit();
+    }
+    case 'cut-sew': if (app.mate) sewCut(piece, app.mate.k); if (!sewCut(piece, app.sel.ring)) toast('Only a cut-out with two or four corners can be closed in one go. Use the Sew tool to join the others edge by edge.'); return app.commit();
+    case 'cut-del': if (app.mate) { piece.cuts.splice(Math.max(app.sel.ring, app.mate.k) - 1, 1); app.sel.ring = Math.min(app.sel.ring, app.mate.k); app.mate = null; } piece.cuts.splice(app.sel.ring - 1, 1); if (!piece.cuts.length) delete piece.cuts; app.sel.ring = 0; app.sel.pt = app.sel.seg = null; pruneSeams(); return app.commit();
     case 'cord-add': {
       const b = bounds(piece), tap = app.sel.tapAt, ly = tap ? tap[1] - piece.pos.y : NaN, y = ly > b.y0 + 1 && ly < b.y1 - 1 ? Math.round(ly) : Math.round(b.cy);
       (piece.cords ||= []).push({ a: [Math.round(b.x0), y], b: [Math.round(b.x1), y], pull: 0.7 });

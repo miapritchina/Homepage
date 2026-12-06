@@ -4,7 +4,7 @@
 // (join edges), or drawing a new piece corner by corner.
 
 import { PRINTS, printOf, svgPrint } from './prints.js';
-import { cornerAt, dartStart, nearestOnRing, pivotDart } from './surgery.js';
+import { cornerAt, cutMate, dartStart, diamond, nearestOnRing, pivotDart } from './surgery.js';
 import { alongPoly, bounds, edgeAt, edges, onFabric, pathData, rings, seamSides } from './pattern.js';
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -118,6 +118,15 @@ export function createView2D(app, svg) {
             h += `<circle class="hit-fill" cx="${f(a.c[c])}" cy="${f(a.c[c + 1])}" r="${px(20)}" data-h="ctl" data-piece="${p.id}" data-r="${r}" data-i="${i}" data-c="${c}"/>`;
           }
         });
+        if (r && cur) {
+          // a handle in the middle of the selected cut-out moves all of it
+          const mx = pts.reduce((t, q) => t + q.x, 0) / n, cy = pts.reduce((t, q) => t + q.y, 0) / n, u = px(1);
+          // (beside the cut-out when its points are too close to the middle to leave room for a finger)
+          const tight = Math.min(...pts.map(q => Math.hypot(q.x - mx, q.y - cy))) < px(36), cx = tight ? Math.max(...pts.map(q => q.x)) + px(34) : mx;
+          if (tight) h += `<line class="arm" x1="${f(mx)}" y1="${f(cy)}" x2="${f(cx)}" y2="${f(cy)}" stroke-width="${px(1)}"/>`;
+          h += `<circle class="mvh" cx="${f(cx)}" cy="${f(cy)}" r="${px(12)}" stroke-width="${px(1.5)}"/><path class="mvh-x" transform="translate(${f(cx)} ${f(cy)}) scale(${f(u)})" d="M0-7.500V7.500M-7.500 0H7.500M-2.500-5 0-7.500 2.500-5M-2.500 5 0 7.500 2.500 5M-5-2.500-7.500 0-5 2.500M5-2.500 7.500 0 5 2.500" stroke-width="1.500"/>`;
+          h += `<circle class="hit-fill" cx="${f(cx)}" cy="${f(cy)}" r="${px(18)}" data-h="cutmove" data-piece="${p.id}" data-r="${r}"/>`;
+        }
         pts.forEach((a, i) => {
           const on = cur && app.sel.pt === i, s = px(on ? 9 : 7);
           if (a.an && !r && !a.smooth) { const c = cornerAt(p, i), m = px(15); h += `<path class="angmark" d="M${f(a.x - c.uin[0] * m)} ${f(a.y - c.uin[1] * m)}l${f(c.uout[0] * m)} ${f(c.uout[1] * m)}l${f(c.uin[0] * m)} ${f(c.uin[1] * m)}" stroke-width="${px(1.5)}"/>`; }
@@ -190,6 +199,8 @@ export function createView2D(app, svg) {
     if (!piece) return;
     if (app.tool === 'move') { drag.kind = 'piece'; drag.piece = piece; drag.px = piece.pos.x; drag.py = piece.pos.y; return; }
     if (d.h === 'piece') { drag.kind = 'piece'; drag.piece = piece; drag.px = piece.pos.x; drag.py = piece.pos.y; }
+    if (piece.fold && +d.r > 0 && ['pt', 'ctl', 'seg', 'cutmove'].includes(d.h)) app.mate = cutMate(piece, +d.r);
+    if (d.h === 'cutmove') { drag.kind = 'cutmove'; drag.piece = piece; drag.pts = rings(piece)[+d.r]; drag.orig = JSON.stringify(drag.pts); }
     else if (d.h === 'pt') {
       drag.kind = 'pt'; drag.piece = piece; drag.i = +d.i; drag.pts = rings(piece)[+d.r]; drag.orig = JSON.stringify(drag.pts);
       app.sel.pt = +d.i; app.sel.ring = +d.r; app.sel.seg = app.sel.cord = null; app.touch();
@@ -267,13 +278,23 @@ export function createView2D(app, svg) {
       app.note = drag.along ? `Sliding the dart ${app.fmt(Math.hypot(sx, sy))} along the edge.` : how ? `Moving ${drag.name}: ${how}.` : '';
     } else {
       const o = JSON.parse(drag.orig), pts = drag.pts, n = pts.length, sx = Math.round(dx * 4) / 4, sy = Math.round(dy * 4) / 4;
-      if (drag.kind === 'pt') {
+      if (drag.kind === 'cutmove') {
+        pts.forEach((q, j) => { q.x = o[j].x + sx; q.y = o[j].y + sy; if (o[j].c) q.c = o[j].c.map((v, c) => v + (c % 2 ? sy : sx)); });
+        app.note = `Moving the ${n === 4 ? 'dart' : 'cut-out'}: ${[sy ? `${app.fmt(Math.abs(sy))} ${sy > 0 ? 'down' : 'up'}` : '', sx ? `${app.fmt(Math.abs(sx))} ${sx > 0 ? 'right' : 'left'}` : ''].filter(Boolean).join(', ') || 'drag'}.`;
+      } else if (drag.kind === 'pt') {
         const i = drag.i, pi = (i - 1 + n) % n;
         if (o[i].pin) { app.note = 'This point is pinned.'; return app.touch(); }
         pts[i].x = o[i].x + sx; pts[i].y = o[i].y + sy;
         // the handles next to a point travel with it
         if (o[i].c && o[i].c.length === 4) { pts[i].c[0] = o[i].c[0] + sx; pts[i].c[1] = o[i].c[1] + sy; }
         if (o[pi].c && o[pi].c.length === 4) { pts[pi].c[2] = o[pi].c[2] + sx; pts[pi].c[3] = o[pi].c[3] + sy; }
+        // a diamond dart keeps its two side points alike: the other one is the mirror image across the line through the ends
+        const dia = pts !== drag.piece.pts ? diamond(o) : null;
+        if (dia && dia.sides.includes(i)) {
+          const a = o[dia.tips[0]], b = o[dia.tips[1]], ux = b.x - a.x, uy = b.y - a.y, L = ux * ux + uy * uy || 1, t = ((pts[i].x - a.x) * ux + (pts[i].y - a.y) * uy) / L, j = (i + 2) % 4;
+          pts[j].x = Math.round((2 * (a.x + ux * t) - pts[i].x) * 100) / 100; pts[j].y = Math.round((2 * (a.y + uy * t) - pts[i].y) * 100) / 100;
+          app.note = `Dart value ${app.fmt(Math.hypot(pts[j].x - pts[i].x, pts[j].y - pts[i].y))}.`;
+        }
       } else { pts[drag.i].c[drag.c] = o[drag.i].c[drag.c] + sx; pts[drag.i].c[drag.c + 1] = o[drag.i].c[drag.c + 1] + sy; }
     }
     app.touch();

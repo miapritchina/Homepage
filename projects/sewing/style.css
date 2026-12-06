@@ -146,6 +146,8 @@ body[data-drawer]:not([data-drawer=""]) .split { margin-right: min(360px, 92vw);
 .pt { fill: var(--card); stroke: var(--ink); pointer-events: none; }
 .pt.on { fill: var(--seal); stroke: var(--seal); }
 .ctl { fill: var(--paper); stroke: var(--seal); pointer-events: none; }
+.mvh { fill: var(--card); stroke: var(--seal); pointer-events: none; }
+.mvh-x { fill: none; stroke: var(--seal); stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
 .arm { fill: none; stroke: var(--seal); stroke-dasharray: 0.5 0.7; pointer-events: none; }
 
 /* ---------- drawers ---------- */

@@ -146,7 +146,7 @@ and blending, flow through, cut and spread, pivot.
 - **Darts**: tap the piece, **Dart** (it lands on the straight edge nearest your tap), or
   tap a straight edge, **Add dart**. Drag the dart point to swing or lengthen it, drag a
   dart arm to slide it along its edge, rotate in 5° steps, or set dart value, length and
-  angle by number. **Diamond dart** adds one inside the piece. In an SVG, a closed shape
+  angle by number. **Diamond dart** adds one inside the piece. Select it by a point or an edge: the handle in its middle (beside it when zoomed out) moves the whole dart, **Turn** rotates it, its two side points move together and each end point sets the length on its side. On a piece on the fold the dart is cut on both halves and the two follow each other. In an SVG, a closed shape
   drawn inside a piece is imported as a cut-out; cut-outs with two or four corners are
   sewn closed as darts straight away.
 - **Pleats**: in Sew, tap an edge, **Pleats…**. Give the number of pleats or the size of one; the
@@ -170,7 +170,7 @@ how much they may stretch (wovens about 1-2%, jersey far more), how the air slow
 body, how thick they are, and how they look. There is no grain: cloth behaves the same along and across, so
 bias cuts do not hang differently yet. Garments saved as Light, Medium or Heavy open as Chiffon, Cotton or Denim.
 
-Each piece can carry a print in its own colour: with a piece selected in Shape, the menu beside the colour swatch
+Each piece can carry a print in its own colour: with a piece selected in Place (where its name, colour and Delete also are), the menu beside the colour swatch
 offers **Plain**, **Stripes down**, **Stripes across** and **Grid**, and **Same on every piece**. The print is laid
 on the flat pattern (3 cm stripes, a 4 cm grid), so the table and the body both show how it really falls on the
 piece: where stripes meet at a seam, how a dart bends them, how a flared skirt throws them onto the bias. Changing a

@@ -472,6 +472,51 @@ export function blendCorner(g, piece, id) {
  * `at`) is the master; the other half is redrawn as its mirror image in the line x = ax. Returns true when points
  * had to be remade (their seams may need pruning).
  */
+const foldLine = f => {
+  const [px, py] = f.u ? f.p : [f.ax, 0], [ux, uy] = f.u || [0, 1], off = (x, y) => (x - px) * uy - (y - py) * ux;
+  return { off, mir: (x, y) => { const d = off(x, y); return [round(x - 2 * d * uy), round(y + 2 * d * ux)]; } };
+};
+const mirC = (c, mir, swap) => (c.length === 2 ? mir(c[0], c[1]) : swap ? [...mir(c[2], c[3]), ...mir(c[0], c[1])] : [...mir(c[0], c[1]), ...mir(c[2], c[3])]);
+/**
+ * On a piece on the fold, the cut-out that is the mirror image of cut-out r (1-based, as rings are numbered):
+ * { piece, r, k (its ring number), map: its point for each point of r }, or null when r has none or lies across the fold.
+ */
+export function cutMate(piece, r) {
+  const f = piece && piece.fold, R = piece && piece.cuts?.[r - 1]; if (!f || !R) return null;
+  const { off, mir } = foldLine(f), s = Math.sign(off(R[0].x, R[0].y));
+  if (R.some(q => Math.abs(off(q.x, q.y)) < 0.05 || Math.sign(off(q.x, q.y)) !== s)) return null;
+  for (let k = 0; k < piece.cuts.length; k++) {
+    const Q = piece.cuts[k]; if (k === r - 1 || Q.length !== R.length) continue;
+    const map = R.map(q => { const [x, y] = mir(q.x, q.y); return Q.find(t => Math.hypot(t.x - x, t.y - y) < 0.06); });
+    if (map.every(Boolean) && new Set(map).size === R.length) return { piece: piece.id, r, k: k + 1, map };
+  }
+  return null;
+}
+/** A new cut-out: the mirror image of cut-out r across the fold. */
+export function mirrorCut(piece, r) {
+  const { mir } = foldLine(piece.fold);
+  return piece.cuts[r - 1].map(q => { const [x, y] = mir(q.x, q.y); return { id: piece.nextPt++, x, y, ...(q.c ? { c: mirC(q.c, mir, false) } : {}), ...(q.smooth ? { smooth: true } : {}) }; });
+}
+/** After cut-out mate.r was changed, make its mirror image follow. Returns 'moved', or 'rebuilt' when the points had to be made anew (their seams are gone). */
+export function syncCut(piece, mate) {
+  const R = piece.cuts?.[mate.r - 1], Q = piece.cuts?.[mate.k - 1]; if (!piece.fold || !R || !Q) return null;
+  const { mir } = foldLine(piece.fold), n = R.length;
+  if (n !== mate.map.length || n !== Q.length || !mate.map.every(t => Q.includes(t))) { piece.cuts[mate.k - 1] = mirrorCut(piece, mate.r); return 'rebuilt'; }
+  const same = Q[(Q.indexOf(mate.map[0]) + 1) % n] === mate.map[1];
+  for (const t of Q) delete t.c;
+  R.forEach((q, i) => {
+    const t = mate.map[i]; [t.x, t.y] = mir(q.x, q.y);
+    if (q.smooth) t.smooth = true; else delete t.smooth;
+    if (q.c) (same ? t : mate.map[(i + 1) % n]).c = mirC(q.c, mir, !same);
+  });
+  return 'moved';
+}
+/** For a four-cornered cut-out (a diamond dart): which two points are its ends, and its width and length. */
+export function diamond(ring) {
+  if (!ring || ring.length !== 4 || ring.some(q => q.c)) return null;
+  const d = (a, b) => Math.hypot(ring[a].x - ring[b].x, ring[a].y - ring[b].y), tips = d(0, 2) >= d(1, 3) ? [0, 2] : [1, 3];
+  return { tips, sides: tips[0] ? [0, 2] : [1, 3], len: Math.max(d(0, 2), d(1, 3)), w: Math.min(d(0, 2), d(1, 3)) };
+}
 export function syncFold(piece, at) {
   const f = piece && piece.fold; if (!f) return false;
   const pts = piece.pts, n = pts.length, eps = 0.05;
