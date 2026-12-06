@@ -13,6 +13,7 @@ export const DESIGN_OPTIONS = [
   { key: 'shape', label: 'Shaping', show: d => d.top === 'fitted', options: [['darts', 'Bust and waist darts'], ['bust', 'Bust dart only'], ['princess', 'Princess seams']] },
   { key: 'collar', label: 'Collar', show: hasTop, options: [['none', 'No collar'], ['stand', 'Stand'], ['mandarin', 'Mandarin'], ['funnel', 'Funnel']] },
   { key: 'neck', label: 'Neckline', show: d => d.top !== 'none' && (strapless(d) || d.collar === 'none'), options: [['strapless', 'Strapless', d => d.top === 'corset'], ['round', 'Round'], ['scoop', 'Scoop'], ['v', 'V-neck'], ['square', 'Square'], ['boat', 'Boat'], ['sweetheart', 'Sweetheart']] },
+  { key: 'strap', label: 'Straps', show: d => strapless(d), options: [['none', 'No straps'], ['spaghetti', 'Spaghetti'], ['wide', 'Wide']] },
   { key: 'sleeve', label: 'Sleeves', show: hasTop, options: [['none', 'Sleeveless'], ['cap', 'Cap'], ['short', 'Short'], ['elbow', 'Elbow'], ['long', 'Long'], ['puff', 'Puff'], ['head', 'Gathered head'], ['flutter', 'Flutter'], ['flare', 'Flared'], ['bishop', 'Bishop']] },
   { key: 'cut', label: 'Sleeve cut', show: d => hasTop(d) && d.top !== 'corset' && d.sleeve !== 'none', options: [['setin', 'Set-in'], ['raglan', 'Raglan'], ['kimono', 'Kimono']] },
   { key: 'cuff', label: 'Cuffs', show: d => hasTop(d) && CUFFED.includes(d.sleeve) && d.cut !== 'kimono', options: [['none', 'No cuff'], ['band', 'Band cuff']] },
@@ -20,7 +21,7 @@ export const DESIGN_OPTIONS = [
   { key: 'skirt', label: 'Skirt', options: [['none', 'No skirt'], ['straight', 'Straight'], ['aline', 'A-line'], ['flared', 'Flared'], ['gathered', 'Gathered'], ['yoke', 'Yoke and gathers'], ['godet', 'Godets'], ['wrap', 'Wrap']] },
   { key: 'skirtlen', label: 'Skirt length', needs: 'skirt', options: [['mini', 'Mini'], ['knee', 'Knee'], ['midi', 'Midi'], ['maxi', 'Maxi']] },
 ];
-export const DEFAULT_DESIGN = { top: 'fitted', shape: 'darts', collar: 'none', neck: 'round', sleeve: 'short', cut: 'setin', cuff: 'none', toplen: 'waist', skirt: 'aline', skirtlen: 'knee' };
+export const DEFAULT_DESIGN = { top: 'fitted', shape: 'darts', collar: 'none', neck: 'round', strap: 'none', sleeve: 'short', cut: 'setin', cuff: 'none', toplen: 'waist', skirt: 'aline', skirtlen: 'knee' };
 /** Whether a group of options applies to a design. */
 export const shown = (g, d) => (g.show ? g.show(d) : !g.needs || d[g.needs] !== 'none');
 export function validDesign(d) {
@@ -35,7 +36,7 @@ export function designName(d) {
   const lab = (k, v) => DESIGN_OPTIONS.find(g => g.key === k).options.find(o => o[0] === v)[1];
   const what = { tunic: 'tunic', dress: 'shift dress' }[d.toplen] || (d.top === 'corset' ? 'corset' : 'top'), sl = { head: 'gathered', bishop: 'bishop', flutter: 'flutter' }[d.sleeve] || lab('sleeve', d.sleeve).toLowerCase();
   const neck = d.collar !== 'none' ? `${lab('collar', d.collar).toLowerCase()}-collar` : `${lab('neck', d.neck).replace(/-neck$/, '')} neck`;
-  const top = d.top === 'none' ? '' : strapless(d) ? 'Strapless corset' : `${isPrincess(d) && d.top !== 'corset' ? 'princess-seam ' : ''}${neck} ${d.sleeve === 'none' ? 'sleeveless' : sl + '-sleeve'} ${what}${d.cuff === 'band' && CUFFED.includes(d.sleeve) && d.cut !== 'kimono' ? ' with cuffs' : ''}`.replace(/(\S+-sleeve)/, d.sleeve !== 'none' && d.cut !== 'setin' ? `${d.cut} $1` : '$1');
+  const top = d.top === 'none' ? '' : strapless(d) ? (d.strap === 'spaghetti' ? 'Corset with spaghetti straps' : d.strap === 'wide' ? 'Corset with wide straps' : 'Strapless corset') : `${isPrincess(d) && d.top !== 'corset' ? 'princess-seam ' : ''}${neck} ${d.sleeve === 'none' ? 'sleeveless' : sl + '-sleeve'} ${what}${d.cuff === 'band' && CUFFED.includes(d.sleeve) && d.cut !== 'kimono' ? ' with cuffs' : ''}`.replace(/(\S+-sleeve)/, d.sleeve !== 'none' && d.cut !== 'setin' ? `${d.cut} $1` : '$1');
   const skirt = d.skirt === 'none' ? '' : `${top ? lab('skirtlen', d.skirtlen).toLowerCase() : lab('skirtlen', d.skirtlen)} ${{ yoke: 'yoked', gathered: 'gathered', godet: 'godet', wrap: 'wrap' }[d.skirt] || lab('skirt', d.skirt).toLowerCase()} skirt`;
   return [top, skirt].filter(Boolean).join(' and ').replace(/^(princess-seam) (\w)/, (_, a, c) => `${a} ${c.toLowerCase()}`) || 'Nothing yet';
 }
@@ -130,7 +131,7 @@ export function sketch(d, { figure = false } = {}) {
   if (d.skirt !== 'none') { const s = skirtHalf(d); h += both(`<path class="sk-fill" d="${s.outline}L0 ${WAIST}Z"/><path class="sk-line" d="${s.outline}"/>${s.lines.map(l => `<path class="sk-thin" d="${l}"/>`).join('')}`) + s.solo.map(l => `<path class="sk-thin" d="${l}"/>`).join(''); }
   if (strapless(d)) {
     const o = 'M0 15.5Q4.5 12.5 9 13L14.6 18.5C15 27 13.2 34 13.6 42L15.2 50Q8 52.5 0 56.5';
-    h += both(`<path class="sk-fill" d="${o}Z"/><path class="sk-line" d="${o}"/><path class="sk-thin" d="M9 13C9.6 23 6.8 34 7.6 53.2"/>`);
+    h += both(`<path class="sk-fill" d="${o}Z"/><path class="sk-line" d="${o}"/><path class="sk-thin" d="M9 13C9.6 23 6.8 34 7.6 53.2"/>${d.strap === 'spaghetti' ? '<path class="sk-line" d="M9.3 13L8.6 0.4"/>' : d.strap === 'wide' ? '<path class="sk-fill sk-line" d="M9 13L7.2 0L10.6 1.2L12.4 16.3Z"/>' : ''}`);
   } else if (d.top !== 'none') {
     const sl = sleeveHalf(d), t = topHalf(d);
     if (sl) h += both(`<path class="sk-fill sk-line" d="${sl.shape}"/>${sl.lines.map(l => `<path class="sk-thin" d="${l}"/>`).join('')}`);
@@ -148,7 +149,8 @@ export function thumb(d, key, value) {
   const t = { ...d, [key]: value };
   if (t.top !== 'corset' && t.neck === 'strapless') t.neck = 'round';
   let box = '-34 -8 68 76';
-  if (key === 'neck') { t.sleeve = 'none'; t.skirt = 'none'; t.toplen = 'waist'; box = '-21 -5 42 30'; }
+  if (key === 'strap') { t.skirt = 'none'; box = '-21 -5 42 30'; }
+  else if (key === 'neck') { t.sleeve = 'none'; t.skirt = 'none'; t.toplen = 'waist'; box = '-21 -5 42 30'; }
   else if (key === 'collar') { t.sleeve = 'none'; t.skirt = 'none'; t.toplen = 'waist'; box = '-21 -10 42 30'; }
   else if (key === 'cut') { t.skirt = 'none'; t.toplen = 'waist'; box = '-4 -6 44 50'; }
   else if (key === 'cuff') { t.skirt = 'none'; t.toplen = 'waist'; box = '2 -6 44 66'; }
@@ -182,6 +184,16 @@ const made = (name, color, o, extra) => ({ piece: { id: uid('p'), name, color, p
  * A top: { pieces, join: [[a, b, eased]], arm: { L: { f, b }, R: { f, b } } (the armhole edges for each sleeve),
  * hemF, hemB, neck (lists of edges), armhole (lengths for the sleeve draft), hem (where the top ends) }.
  */
+/** Mark off a short edge, w long, on the top edge of a corset side panel, at the end that meets the princess seam. Returns its id. */
+function tabEdge(P, w) {
+  const p = P.piece, es = edges(p), top = es.find(e => e.id === P.ids.top), pr = es.find(e => e.id === P.ids.pr);
+  const a = p.pts[top.from], b = p.pts[top.to], L = Math.hypot(b.x - a.x, b.y - a.y), ends = [pr.poly[0], pr.poly[pr.poly.length - 1]];
+  const atStart = ends.some(q => Math.hypot(q[0] - a.x, q[1] - a.y) < 0.01), t = Math.min(0.6, w / L), f = atStart ? t : 1 - t;
+  const q = { id: p.nextPt++, x: r2(a.x + (b.x - a.x) * f), y: r2(a.y + (b.y - a.y) * f), en: atStart ? a.en : 'strap' };
+  if (atStart) a.en = 'strap';
+  p.pts.splice(top.from + 1, 0, q);
+  return atStart ? a.id : q.id;
+}
 function draftTop(d, m) {
   if (strapless(d)) {
     const c = corset(m), at = (P, snap, du) => { P.piece.placement = place(snap, { du: r2(du), dv: -r2(bounds(P.piece).y0) }); return P; };
@@ -189,9 +201,22 @@ function draftTop(d, m) {
     const SFl = at(made('Left side front', PIECE_COLORS[4], c.sf(1)), 'torso-front', c.at.sf), SFr = at(made('Right side front', PIECE_COLORS[4], c.sf(-1)), 'torso-front', -c.at.sf);
     const SBl = at(made('Left side back', PIECE_COLORS[5], c.sb(-1)), 'torso-back', -c.at.sb), SBr = at(made('Right side back', PIECE_COLORS[5], c.sb(1)), 'torso-back', c.at.sb);
     twins(SFl, SFr); twins(SBl, SBr);
+    const straps = [], strapJoin = [], sw = { spaghetti: 1, wide: 4 }[d.strap];
+    if (sw) {
+      // a strap from the top of each front seam, over the shoulder, to the top of the back seam: a short edge is marked off on the side panels for each end
+      const yb = measures(m).bustLevel, front = yb - 9.5, back = yb, L = front + back + 2, xf = Math.abs(CF.piece.pts.find(q => q.id === CF.ids.prR).x) + sw / 2;
+      const xs = (m.neck / (2 * Math.PI) + 1.2 + m.shoulderWidth / 2 - 1.5) / 2;
+      for (const [left, SF, SB] of [[true, SFl, SBl], [false, SFr, SBr]]) {
+        const S = piece(left ? 'Left strap' : 'Right strap', PIECE_COLORS[6], [{ k: 'back', x: -sw / 2, y: 0, en: 'back end' }, { k: 'a', x: sw / 2, y: 0, en: 'strap edge' }, { k: 'front', x: sw / 2, y: L, en: 'front end' }, { k: 'b', x: -sw / 2, y: L, en: 'strap edge' }],
+          { placement: place(left ? 'shoulder-left' : 'shoulder-right', { du: r2((left ? 1 : -1) * (xf - xs)), dv: r2((front - back) / 2), offset: 1.5 }) });
+        straps.push(S);
+        strapJoin.push([ref(S, 'front'), { p: SF.piece.id, e: tabEdge(SF, sw) }], [ref(S, 'back'), { p: SB.piece.id, e: tabEdge(SB, sw) }]);
+      }
+      twins(straps[0], straps[1]);
+    }
     return {
-      pieces: [CF, SFl, SFr, CB, SBl, SBr], arm: null, hem: { drop: c.drop },
-      join: [[ref(CF, 'prR'), ref(SFl, 'pr'), true], [ref(CF, 'prL'), ref(SFr, 'pr'), true], [ref(SFl, 'side'), ref(SBl, 'side')], [ref(SFr, 'side'), ref(SBr, 'side')], [ref(CB, 'prL'), ref(SBl, 'pr'), true], [ref(CB, 'prR'), ref(SBr, 'pr'), true]],
+      pieces: [CF, SFl, SFr, CB, SBl, SBr, ...straps], arm: null, hem: { drop: c.drop },
+      join: [...strapJoin, [ref(CF, 'prR'), ref(SFl, 'pr'), true], [ref(CF, 'prL'), ref(SFr, 'pr'), true], [ref(SFl, 'side'), ref(SBl, 'side')], [ref(SFr, 'side'), ref(SBr, 'side')], [ref(CB, 'prL'), ref(SBl, 'pr'), true], [ref(CB, 'prR'), ref(SBr, 'pr'), true]],
       hemF: [ref(SFr, 'hem'), ref(CF, 'hemR'), ref(SFl, 'hem')], hemB: [ref(SBl, 'hem'), ref(CB, 'hemR'), ref(SBr, 'hem')],
     };
   }
@@ -431,6 +456,56 @@ export function draftDesign(d, m) {
   // every dart is sewn closed: the legs of a dart on an edge, and the diamonds below the waist
   for (const p of pieces) for (const c of dartSeams(p)) seams.push({ id: uid('s'), ...c, color: SEAM_COLORS[seams.length % SEAM_COLORS.length] });
   tidy(pieces);
-  const name = designName(d);
-  return { id: uid('g'), name: name[0].toUpperCase() + name.slice(1), fabric: 'cotton', pieces, seams };
+  for (const p of pieces) p.role = p.name;
+  return { id: uid('g'), name: titled(d), fabric: 'cotton', design: { ...d }, pieces, seams };
+}
+const titled = d => designName(d).replace(/^./, c => c.toUpperCase());
+
+/**
+ * Change the design of a garment that was drafted here, keeping the pieces the change does not touch.
+ * Both designs are drafted afresh; a piece that comes out the same in both stays as it is now (with whatever
+ * was done to it by hand), the others are replaced. Seams between kept pieces stay; the rest come from the new draft.
+ * Returns { garment, replaced, added, removed, kept (names), lost (seams that could not be sewn again) } or null.
+ */
+export function redraft(g, d, m) {
+  if (!g.design) return null;
+  const A = draftDesign(validDesign(g.design), m), B = draftDesign(d, m);
+  const shape = p => JSON.stringify([p.pts, p.cuts || 0, p.placement, p.fold || 0]);
+  const oldBy = new Map(A.pieces.map(p => [p.role, p])), now = new Map(g.pieces.filter(p => p.role).map(p => [p.role, p]));
+  const out = { replaced: [], added: [], removed: [], kept: [], lost: 0 };
+  const idOf = new Map(), roleOfB = new Map(B.pieces.map(p => [p.id, p.role])), keptRole = new Set();
+  const pieces = [];
+  for (const p of B.pieces) {
+    const cur = now.get(p.role), old = oldBy.get(p.role);
+    if (cur && old && shape(old) === shape(p)) { keptRole.add(p.role); idOf.set(p.id, cur.id); pieces.push(cur); out.kept.push(cur.name); continue; }
+    if (cur) { p.color = cur.color; if (cur.print) p.print = cur.print; out.replaced.push(p.name); } else out.added.push(p.name);
+    idOf.set(p.id, p.id); pieces.push(p);
+  }
+  const gone = new Set();
+  for (const p of g.pieces) {
+    if (!p.role) pieces.push(p);                                                  // pieces added by hand stay
+    else if (!keptRole.has(p.role)) { gone.add(p.id); if (!roleOfB.size || ![...roleOfB.values()].includes(p.role)) out.removed.push(p.name); }
+  }
+  const have = new Map(pieces.map(p => [p.id, p])), fresh = p => B.pieces.includes(p);
+  // the new pieces go in a row to the right of what is already on the table
+  { const stay = pieces.filter(p => !fresh(p)), news = pieces.filter(fresh); if (stay.length && news.length) { let x = Math.max(...stay.map(p => bounds(p).x1)) + 12, y = Math.min(...stay.map(p => bounds(p).y0)); const x0 = x; let w = 0; for (const p of news) { const b = bounds({ ...p, pos: { x: 0, y: 0 } }); if (y > 150) { y = Math.min(...stay.map(q => bounds(q).y0)); x += w + 8; w = 0; } p.pos = { x: x - b.x0, y: y - b.y0 }; y += b.h + 8; w = Math.max(w, b.w); } } }
+  for (const p of pieces) if (p.twin) { const to = fresh(p) ? idOf.get(p.twin.id) : gone.has(p.twin.id) ? B.pieces.find(q => q.role === g.pieces.find(o => o.id === p.twin.id)?.role)?.id : p.twin.id; if (to && have.has(to)) p.twin = { ...p.twin, id: to }; else delete p.twin; }
+  // seams: a signature by role and edge tells which seams between kept pieces the change itself adds or takes away
+  const refs = s => [s.a, s.b, ...(s.ax || []), ...(s.bx || [])];
+  const sig = (s, role) => [[s.a, ...(s.ax || [])], [s.b, ...(s.bx || [])]].map(side => side.map(e => role(e.p) + ':' + e.e).join('+')).sort().join('|');
+  const roleA = new Map(A.pieces.map(p => [p.id, p.role])), roleNow = new Map(g.pieces.map(p => [p.id, p.role || p.id]));
+  const inner = (s, role) => refs(s).every(e => keptRole.has(role(e.p)));
+  const sigA = new Set(A.seams.filter(s => inner(s, id => roleA.get(id))).map(s => sig(s, id => roleA.get(id))));
+  const sigB = new Set(B.seams.filter(s => inner(s, id => roleOfB.get(id))).map(s => sig(s, id => roleOfB.get(id))));
+  const seams = g.seams.filter(s => refs(s).every(e => !gone.has(e.p)) && !(inner(s, id => roleNow.get(id)) && sigA.has(sig(s, id => roleNow.get(id))) && !sigB.has(sig(s, id => roleNow.get(id)))));
+  const hasEdge = e => { const p = have.get(e.p); return !!p && edges(p).some(x => x.id === e.e); };
+  for (const s of B.seams) {
+    const isInner = inner(s, id => roleOfB.get(id));
+    if (isInner && sigA.has(sig(s, id => roleOfB.get(id)))) continue;             // between kept pieces, and there before: the current seams stand
+    const t = { ...s, a: { p: idOf.get(s.a.p), e: s.a.e }, b: { p: idOf.get(s.b.p), e: s.b.e } };
+    for (const k of ['ax', 'bx']) if (s[k]) t[k] = s[k].map(e => ({ p: idOf.get(e.p), e: e.e }));
+    if (refs(t).every(hasEdge)) { t.color = SEAM_COLORS[seams.length % SEAM_COLORS.length]; seams.push(t); } else out.lost++;
+  }
+  const auto = g.name === titled(validDesign(g.design));
+  return { ...out, garment: { ...g, name: auto ? titled(d) : g.name, design: { ...d }, pieces, seams } };
 }

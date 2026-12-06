@@ -280,7 +280,9 @@ body.designing .split { display: none; }
 .card { flex: none; width: 86px; padding: 6px 4px 7px; background: var(--card); border: 1px solid var(--rule); border-radius: 10px; color: var(--ink); font: inherit; font-size: 11.5px; text-align: center; }
 .card svg { display: block; width: 100%; height: 66px; margin-bottom: 4px; }
 .card[aria-pressed="true"] { border-color: var(--seal); box-shadow: inset 0 0 0 1.5px var(--seal); }
-.design-go { flex: none; padding: 10px 14px; border-top: 1px solid var(--rule); display: flex; justify-content: flex-end; }
+.design-go { flex: none; padding: 10px 14px; border-top: 1px solid var(--rule); display: flex; justify-content: flex-end; gap: 8px; }
+.design-note { flex: none; margin: 0; padding: 8px 14px 0; border-top: 1px solid var(--rule); font-size: 13px; line-height: 1.35; color: var(--muted, #666); }
+.design-note + .design-go { border-top: 0; }
 .sk-fill { fill: var(--card); stroke: none; }
 .sk-back { fill: var(--paper-warm); stroke: none; }
 .sk-line, .sk-thin, .sk-fig path, .sk-fig ellipse { fill: none; stroke: var(--ink); stroke-width: 0.9; stroke-linecap: round; stroke-linejoin: round; }

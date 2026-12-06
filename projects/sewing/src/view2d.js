@@ -4,7 +4,7 @@
 // (join edges), or drawing a new piece corner by corner.
 
 import { PRINTS, printOf, svgPrint } from './prints.js';
-import { cornerAt } from './surgery.js';
+import { cornerAt, dartStart, nearestOnRing, pivotDart } from './surgery.js';
 import { alongPoly, bounds, edgeAt, edges, onFabric, pathData, rings, seamSides } from './pattern.js';
 
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -179,7 +179,12 @@ export function createView2D(app, svg) {
       (app.cutPts || []).forEach((q, i) => { const dd = Math.hypot(q[0] - w[0], q[1] - w[1]); if (dd < 30 / view.k && !(dd > drag.md)) { drag.kind = 'cutmark'; drag.i = i; drag.md = dd; } });
       return;
     }
-    if (app.mode === 'dart-move') return;
+    if (app.mode === 'dart-move') {
+      // dragging round the outline pivots the dart as the finger goes: its point stays, its mouth follows
+      const p = app.piece(app.sel.piece);
+      if (p && app.sel.pt !== null && p.pts[app.sel.pt]?.dart) { drag.kind = 'pivot'; drag.piece = p; drag.orig = JSON.stringify([p.pts, p.nextPt]); drag.sel = app.sel.pt; drag.first = dartStart(p.pts, app.sel.pt); }
+      return;
+    }
     if (!t) return;
     const d = t.dataset, piece = app.piece(d.piece);
     if (!piece) return;
@@ -230,6 +235,14 @@ export function createView2D(app, svg) {
     const dx = dxp / view.k, dy = dyp / view.k;
     if (drag.kind === 'cutmark') { const w = toWorld(e), q = app.cutSnap(w[0], w[1]); if (q) app.cutPts[drag.i] = q; render(); return; }
     if (drag.kind === 'cut') { cutLine = [[drag.wx, drag.wy], toWorld(e)]; render(); return; }
+    if (drag.kind === 'pivot') {
+      const w = toWorld(e), p = drag.piece, back = () => { [p.pts, p.nextPt] = JSON.parse(drag.orig); app.sel.pt = drag.sel; drag.changed = false; };
+      back();
+      const x = w[0] - p.pos.x, y = w[1] - p.pos.y, tip = p.pts[(drag.first + 1) % p.pts.length];
+      if (nearestOnRing(p.pts, x, y).d < 60 / view.k) { if (pivotDart(p, drag.first, x, y)) back(); else { drag.changed = true; app.sel.pt = p.pts.indexOf(tip); } }
+      app.note = drag.changed ? 'Pivoting the dart around its point.' : 'Keep your finger near the outline, away from the dart itself.';
+      return app.touch();
+    }
     if (drag.kind === 'pan' || drag.kind === 'tap') { view.x = drag.vx - dx; view.y = drag.vy - dy; render(); return; }
     drag.changed = true;
     if (drag.kind === 'piece') {
@@ -274,6 +287,7 @@ export function createView2D(app, svg) {
     if (!d) return;
     if (d.kind === 'cut' && cutLine) { const line = cutLine; cutLine = null; if (Math.hypot(line[1][0] - line[0][0], line[1][1] - line[0][1]) > 1) app.cutSet(line[0], line[1]); else render(); return; }
     if (d.kind === 'cutmark' && d.moved) return;
+    if (d.kind === 'pivot' && d.moved) { app.note = ''; return d.changed ? app.dartDone() : app.touch(); }
     if (d.changed) { app.note = ''; app.commit(); return; }
     if (d.moved) return;
     // a tap

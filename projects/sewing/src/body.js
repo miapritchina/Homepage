@@ -324,6 +324,7 @@ export function buildBody(mIn) {
       const smp = sampleLimb(limb.keys, limb.nc);
       for (let i = 0; i < smp.length - 1; i++) capData.set(makeCapsule(smp[i], smp[i + 1]), (limb.cap0 + i) * 14);
     }
+    armSnaps();
   }
   /**
    * Fold the legs: 0 is standing, 1 is sat on the stool. The stool stands where the body will come down on it, so on
@@ -468,16 +469,21 @@ export function buildBody(mIn) {
   torsoSnap('hips-back', 'Hips back', 3 * PI / 2, yWaist + 1, yHip + 4, 'hips-back');
   torsoSnap('hips-left', 'Left hip', 0, yWaist + 1, yHip + 4, 'hips-right');
   torsoSnap('hips-right', 'Right hip', PI, yWaist + 1, yHip + 4, 'hips-left');
-  const tubeSnap = (id, label, top, bottom, out, r, mark, mirror, center) => {
+  const tube = (top, bottom, out, r, mark) => {
     const up = norm(sub(top, bottom));
     const o = norm(sub(out, scale(up, dot(out, up))));
-    const p = add(lerp(top, bottom, mark), scale(o, r + 5));
-    snaps.push({ id, label, kind: 'tube', top, up, out: o, right: cross(up, o), r, mirror, center: !!center, pos: p, normal: o });
+    return { top, up, out: o, right: cross(up, o), r, pos: add(lerp(top, bottom, mark), scale(o, r + 5)), normal: o };
   };
+  const tubeSnap = (id, label, top, bottom, out, r, mark, mirror, center) => snaps.push({ id, label, kind: 'tube', mirror, center: !!center, ...tube(top, bottom, out, r, mark) });
+  const armTube = a => tube(add(a.top, scale(norm(sub(a.top, a.bottom)), a.r + 1)), a.bottom, a.out, a.r, 0.4);
+  /** The arm slots follow the arms. */
+  function armSnaps() {
+    for (const limb of limbs) if (limb.axis) Object.assign(snaps.find(sn => sn.id === (limb.side > 0 ? 'arm-left' : 'arm-right')), armTube(limb.axis));
+  }
   for (const limb of limbs) {
     if (limb.name === 'armL' || limb.name === 'armR') {
       const a = limb.axis, isL = limb.name === 'armL';
-      tubeSnap(isL ? 'arm-left' : 'arm-right', isL ? 'Left arm' : 'Right arm', add(a.top, scale(norm(sub(a.top, a.bottom)), a.r + 1)), a.bottom, a.out, a.r, 0.4, isL ? 'arm-right' : 'arm-left');
+      snaps.push({ id: isL ? 'arm-left' : 'arm-right', label: isL ? 'Left arm' : 'Right arm', kind: 'tube', mirror: isL ? 'arm-right' : 'arm-left', center: false, ...armTube(a) });
     }
     if (limb.name === 'legL' || limb.name === 'legR') {
       const isL = limb.name === 'legL', k = limb.keys, x = k[4][0];
@@ -497,6 +503,40 @@ export function buildBody(mIn) {
   flatSnap('flat-waist', 'Flat round the waist', yWaist, wWaist / 2);
   flatSnap('flat-hips', 'Flat round the hips', yHip, wHip / 2);
 
+  // Over a shoulder: the piece hangs across it like a strap, its middle on top, its top end down the back and its
+  // bottom end down the front. The line it follows is the body's own profile at that distance from the middle.
+  const surfZ = (x, y, front) => {
+    const i = rowAt(y); let best = null, bd = 1.2;
+    for (let j = 0; j < NT / 2; j++) { const jj = front ? j : j + NT / 2, th = jj / NT * TAU, r = table[i * NT + jj], d = Math.abs(r * Math.cos(th) - x); if (d < bd) { bd = d; best = r * Math.sin(th); } }
+    return best;
+  };
+  const shoulderLine = (x, off) => {
+    const pts = [], yLo = yWaist;
+    let top = yNeck; while (top > yBust && surfZ(x, top, true) === null) top -= DY;
+    for (let y = yLo; y <= top; y += 1) { const z = surfZ(x, y, false); if (z !== null) pts.push([y, z - off]); }
+    const nb = pts.length;
+    pts.push([top + off, (surfZ(x, top, false) + surfZ(x, top, true)) / 2]);
+    for (let y = top; y >= yLo; y -= 1) { const z = surfZ(x, y, true); if (z !== null) pts.push([y, z + off]); }
+    const s = [0]; for (let k = 1; k < pts.length; k++) s.push(s[k - 1] + Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]));
+    return { pts, s, apex: s[nb], top };
+  };
+  for (const sd of [1, -1]) {
+    const x = sd * (neckR + 1.2 + m.shoulderWidth / 2 - 1.5) / 2, line = shoulderLine(x, 0);
+    snaps.push({ id: sd > 0 ? 'shoulder-left' : 'shoulder-right', label: sd > 0 ? 'Over the left shoulder' : 'Over the right shoulder', kind: 'over', x, mirror: sd > 0 ? 'shoulder-right' : 'shoulder-left', pos: [x, line.top + 6, 0], normal: [0, 1, 0] });
+  }
+
+  /** Cloth laid on the standing body follows the legs when they are folded, and is lifted onto the stool where it would be under it. */
+  const posed = (sn, f) => {
+    if (sn.id.startsWith('arm-') || sn.id.startsWith('neck-') || sn.kind === 'flat') return f;
+    return (u, v, out) => {
+      f(u, v, out);
+      if (!sitNow) return out;
+      bend(out);
+      if (seat && out[1] < seat.y + 0.7 && out[1] > seat.y - 14 && (out[0] - seat.cx) ** 2 + (out[2] - seat.cz) ** 2 < seat.r * seat.r) out[1] = seat.y + 0.7;
+      return out;
+    };
+  };
+
 
   /**
    * Returns a function mapping a flat point (u to the viewer's right, v up, both in cm,
@@ -509,13 +549,23 @@ export function buildBody(mIn) {
       const mid = (vMin + vMax) / 2 - dv, y = sn.y + offset;
       return (u, v, out) => { out[0] = u; out[1] = y; out[2] = mid - v; return out; };
     }
+    if (sn.kind === 'over') {
+      const L = shoulderLine(sn.x, offset), mid = (vMin + vMax) / 2 - dv, { pts, s } = L, n = pts.length;
+      return (u, v, out) => {
+        const t = Math.max(0, Math.min(s[n - 1], L.apex + (mid - v)));
+        let k = 1; while (k < n - 1 && s[k] < t) k++;
+        const f = (t - s[k - 1]) / Math.max(1e-6, s[k] - s[k - 1]);
+        out[0] = sn.x + u; out[1] = pts[k - 1][0] + (pts[k][0] - pts[k - 1][0]) * f; out[2] = pts[k - 1][1] + (pts[k][1] - pts[k - 1][1]) * f;
+        return out;
+      };
+    }
     if (sn.kind === 'torso') {
       // a piece that lies wholly below the hips (a flounce on the hem of a dress) still goes round the hips' width, not between the legs
       const env = envelope(sn.yTop + vMin, Math.max(sn.yTop + vMax, yHip), offset);
       // arc position of the anchor angle
       const s0 = sn.theta / TAU * NT;
       const sA = env.s[Math.floor(s0)] + (env.s[Math.min(NT, Math.floor(s0) + 1)] - env.s[Math.floor(s0)]) * (s0 - Math.floor(s0));
-      return ((u, v, out) => {
+      return posed(sn, (u, v, out) => {
         let s = (sA - u) % env.total; if (s < 0) s += env.total;
         let lo = 0, hi = NT; while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (env.s[mid] <= s) lo = mid; else hi = mid; }
         const t = (s - env.s[lo]) / Math.max(1e-6, env.s[hi] - env.s[lo]);
@@ -524,7 +574,7 @@ export function buildBody(mIn) {
       });
     }
     const R = sn.r + offset, mid = sn.center ? -(vMin + vMax) / 2 : 0;
-    return ((u, v, out) => {
+    return posed(sn, (u, v, out) => {
       const phi = u / R, c = Math.cos(phi) * R, s = Math.sin(phi) * R, h = v + mid;
       out[0] = sn.top[0] + sn.up[0] * h + sn.out[0] * c + sn.right[0] * s;
       out[1] = sn.top[1] + sn.up[1] * h + sn.out[1] * c + sn.right[1] * s;

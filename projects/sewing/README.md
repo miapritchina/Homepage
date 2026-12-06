@@ -38,6 +38,17 @@ elements, each shown as a small flat sketch: a top (fitted, relaxed or a corset)
 with a gathered panel, godets, or a wrap) and its length. The drafts follow Winifred Aldrich, *Metric Pattern Cutting for Women's Wear* (6th edition), and live in
 `src/blocks.js` with the book's point numbers in the comments:
 
+A garment drafted here remembers its design. Opening **Design** again shows that design; change a part (the sleeve,
+say) and **Update garment** redrafts only the pieces that part changes. The line above the button names them. Every
+other piece stays as it is on the table, with whatever was done to it by hand, its colour and its seams; the new
+pieces are laid to the right and sewn to the kept ones. If a kept piece has lost the edge a new seam needs, the seam
+is left out and the message says how many. Some changes reach further than they look: a raglan or kimono sleeve
+changes the front and back too. **Create new pattern** still starts afresh. (`redraft` in `src/design.js` drafts the
+old and the new design and keeps the pieces that come out the same in both.)
+
+A strapless corset can have **straps**, spaghetti (1 cm) or wide (4 cm): each runs from the top of the front seam
+over the shoulder to the top of the back seam, where a short edge is marked off on the side panels for it.
+
 - **Fitted top**: the close fitting bodice block (p. 62). The bust dart is drafted in the shoulder and moved to the
   side seam (p. 84); waist darts and side shaping follow p. 77, in proportion to the figure. Below the waist the
   darts become diamonds, 11 cm long on the front and 13 cm on the back (p. 79).
@@ -104,7 +115,7 @@ and blending, flow through, cut and spread, pivot.
 |---|---|
 | Adding a seam line | **Cut**: tap the outline where the seam line starts and where it ends. Drag either mark to adjust, then press **Cut**. |
 | Removing a seam line | Tap a straight edge, **Glue to…**, tap the edge of the other piece. |
-| Moving dart value (pivot) | Tap a dart point, **Move dart value**, tap the outline where it should open. |
+| Moving dart value (pivot) | Tap a dart point, **Pivot around its point**, then drag along the outline: the dart's point stays, its mouth follows the finger and the piece turns around the point as it goes. A tap on the outline moves it there in one step. |
 | Increasing or decreasing volume, evenly | **Cut and spread**, mark the slash line, choose *Evenly along the line*. |
 | Increasing or decreasing volume around a point | **Cut and spread**, choose *Around the first / second point*. The larger part keeps its place; a slash down the middle (a sleeve) opens equally to both sides. |
 | Flare with a smooth edge (a flared sleeve, a flared skirt) | **Cut and spread** with *Slashes* set to 3 or more: parallel slashes, evenly spaced across the piece, share the amount. |
@@ -174,7 +185,9 @@ red is where the pattern needs more room.
 - **Put on body**: in the Place tool, select a piece and pick the place from the menu (in the piece's action
   bar, or under the body), then turn it or bring it closer. Besides the places on the torso, arms, legs and neck there
   are three **flat** ones, round the neck, the waist and the hips: the piece lies level like a table top with the body
-  through its middle, and falls from there. That is how a circular skirt or a cape goes on.
+  through its middle, and falls from there. That is how a circular skirt or a cape goes on. Two more go **over a
+  shoulder**: the middle of the piece sits on top of the shoulder, its upper half hangs down the back and its lower
+  half down the front. That is where a strap goes.
 - **Lay side by side**: select a seam in Sew and the second piece is drawn, dashed, where it would lie if the seam were
   sewn and both were flat on the table, pinned at one end of the seam (**Meet at the other end** swaps ends). The
   picture stays while you reshape, so the hem, waist or neckline can be trued across the seam. Nothing is moved.
@@ -250,10 +263,9 @@ sheet; it comes out at about 150 cm from the lengths above. The curved lengths
 
 ## Poses
 
-A garment is put on standing with the arms down, whatever the pose: the pieces are laid on that body, sewn and left
-to settle for three seconds, and only then does the body move to its pose, taking the cloth with it. Laying sleeves
-straight onto raised arms left them far from their armholes, and the seams tore holes on the way in. Until it is
-draped, the dressed mannequin therefore stands with its arms down; a bare one shows the pose at once.
+Until a garment is draped, choosing a pose simply puts the mannequin in it, and the pieces are laid on the body as
+it then stands: the arm places follow the arms, and pieces on a sitting body are bent and lifted onto the stool. So a
+circle laid flat round the waist can start in the T-pose, clear of the hands.
 
 Choosing another pose for a draped garment does not start the drape again. The body moves on from where it is (the
 arms swing, the legs fold at the hips and knees or straighten) and the cloth is carried along; a paused drape starts

@@ -5,7 +5,7 @@ import { FIELDS, MIA, POSES, STANDARD, statureOf, withStature } from './body.js'
 import { FABRICS, fabricKey } from './cloth.js';
 import { PIECE_COLORS, SEAM_COLORS, STARTERS, bounds, cutSeams, dartSeams, edgeAt, edgeById, edges, exampleDress, mirrored, onFabric, rings, seamSides, tidy, uid } from './pattern.js';
 import { importSvg, scalePieces } from './svgimport.js';
-import { DESIGN_OPTIONS, designName, draftDesign, shown, sketch, thumb, validDesign } from './design.js';
+import { DESIGN_OPTIONS, designName, draftDesign, redraft, shown, sketch, thumb, validDesign } from './design.js';
 import { patternPdf } from './printpdf.js';
 import { blendCorner, cutPiece, dartInfo, dartStart, gluePieces, guarded, nearestOnRing, pivotDart, cornerAt, keepLengths, reflected, setDart, spreadMany, syncFold, syncTwin, tangled, trueDart } from './surgery.js';
 import { autosave, store } from './store.js';
@@ -103,9 +103,13 @@ const app = {
     if (nearestOnRing(piece.pts, x, y).d > reach) return toast('Tap on the outline of the piece, where the dart should open.');
     const tip = piece.pts[(dartStart(piece.pts, i) + 1) % piece.pts.length], why = pivotDart(piece, dartStart(piece.pts, i), x, y);
     if (why) return toast(why);
-    app.mode = null; app.sel.pt = piece.pts.indexOf(tip); app.sel.seg = null;
+    app.sel.pt = piece.pts.indexOf(tip);
+    app.dartDone();
+  },
+  dartDone() {
+    app.mode = null; app.sel.seg = null;
     pruneSeams(); app.commit();
-    toast('Dart value moved. The dart point stayed where it was; the piece pivoted around it.');
+    toast('Dart pivoted. Its point stayed where it was; the piece turned around it.');
   },
   /** Drawing a new piece: each tap is a corner; tapping the first corner again closes it. */
   draftTap(wx, wy, reach) {
@@ -447,8 +451,8 @@ function renderChrome() {
       hint = app.cutPts.length > 1 ? 'Drag a mark along the outline, or tap the outline, to move the slash line. Press Spread when it is right.' : app.cutPts.length ? 'Now tap the outline where the slash line should end.' : 'Cut and spread: tap the outline where the slash line starts, then where it ends.';
       acts = `<b>Cut and spread</b>${app.cutPts.length > 1 ? '<button data-act="cut-go">Spread…</button>' : ''}<button data-act="mode-cancel">Cancel</button>`;
     } else if (app.mode === 'dart-move') {
-      hint = 'Moving dart value: tap the outline where the dart should open instead. The dart point stays put and the piece pivots around it.';
-      acts = '<b>Move dart value</b><button data-act="mode-cancel">Cancel</button>';
+      hint = 'Pivoting the dart: drag along the outline, or tap it, where the dart should open instead. The dart point stays put and the piece turns around it.';
+      acts = '<b>Pivot dart around its point</b><button data-act="mode-cancel">Cancel</button>';
     } else if (app.mode === 'glue') {
       hint = 'Removing a seam line: tap the edge of another piece to glue it on. That piece moves over and the two become one.';
       acts = '<b>Glue</b><button data-act="mode-cancel">Cancel</button>';
@@ -461,7 +465,7 @@ function renderChrome() {
         const d = dartInfo(ring, dartStart(ring, app.sel.pt));
         const la = Math.hypot(d.A.x - d.P.x, d.A.y - d.P.y), lb = Math.hypot(d.B.x - d.P.x, d.B.y - d.P.y), off = Math.abs(la - lb) > 0.1;
         hint = off ? `The dart arms are ${fmt(la)} and ${fmt(lb)}. They should match: true the dart.` : 'Drag the dart point to swing or lengthen the dart, drag a dart arm to slide it along the edge.';
-        acts = `<b>Dart · value ${fmt(d.w)}, ${fmt(d.len)} long</b>${off ? '<button data-act="dart-true" class="primary">True dart</button>' : ''}<button data-act="dart-rot" data-v="-5" aria-label="Swing the dart left by 5 degrees">⟲ Swing</button><button data-act="dart-rot" data-v="5" aria-label="Swing the dart right by 5 degrees">Swing ⟳</button><button data-act="dart-edit">Size and angle…</button><button data-act="dart-move">Move dart value</button><button data-act="dart-del" class="danger">Delete dart</button>`;
+        acts = `<b>Dart · value ${fmt(d.w)}, ${fmt(d.len)} long</b>${off ? '<button data-act="dart-true" class="primary">True dart</button>' : ''}<button data-act="dart-rot" data-v="-5" aria-label="Swing the dart left by 5 degrees">⟲ Swing</button><button data-act="dart-rot" data-v="5" aria-label="Swing the dart right by 5 degrees">Swing ⟳</button><button data-act="dart-edit">Size and angle…</button><button data-act="dart-move">Pivot around its point</button><button data-act="dart-del" class="danger">Delete dart</button>`;
       }
       else if (p.dart) { hint = 'Dart point.'; acts = '<button data-act="dart-del" class="danger">Delete dart</button>'; }
       else if (r) { hint = 'Point of a cut-out. Drag it to reshape the cut-out.'; acts = `<button data-act="pt-del" class="danger"${ring.length <= 3 ? ' disabled' : ''}>Delete point</button>${cutActs()}`; }
@@ -526,13 +530,14 @@ function renderChrome() {
 // ---------- where a piece goes on the body ----------
 
 const PLACE_ACTS = '<button data-act="rot-l" aria-label="Turn the piece left by 5 degrees">⟲ Turn</button><button data-act="rot-r" aria-label="Turn the piece right by 5 degrees">Turn ⟳</button><button data-act="closer">Closer</button><button data-act="further">Further</button>';
-const PLACES = ['flat-neck', 'flat-waist', 'flat-hips', 'torso-front', 'torso-back', 'torso-left', 'torso-right', 'hips-front', 'hips-back', 'hips-left', 'hips-right', 'arm-left', 'arm-right', 'leg-left-front', 'leg-right-front', 'leg-left-back', 'leg-right-back', 'neck-front', 'neck-back'];
+const PLACES = ['flat-neck', 'flat-waist', 'flat-hips', 'torso-front', 'torso-back', 'torso-left', 'torso-right', 'hips-front', 'hips-back', 'hips-left', 'hips-right', 'shoulder-left', 'shoulder-right', 'arm-left', 'arm-right', 'leg-left-front', 'leg-right-front', 'leg-left-back', 'leg-right-back', 'neck-front', 'neck-back'];
 /** A little figure with one part picked out. Parts seen from behind are drawn hollow. */
 function snapIcon(id) {
   const [part, side] = (id || '').split(/-(.*)/), back = /back/.test(side || ''), fill = d => `<path class="${back ? 'on hollow' : 'on'}" d="${d}"/>`, line = d => `<path class="on line${back ? ' dash' : ''}" d="${d}"/>`;
   const on = !id ? '' : part === 'torso' ? fill(side === 'left' ? 'M12 8.5h4.5l-1.2 7.5H12z' : side === 'right' ? 'M7.5 8.5H12V16H8.7z' : 'M7.5 8.5h9L15.3 16H8.7z')
     : part === 'hips' ? fill(side === 'left' ? 'M12 16.8h3.3l1.2 4.4H12z' : side === 'right' ? 'M8.7 16.8H12v4.4H7.5z' : 'M8.7 16.8h6.6l1.2 4.4h-9z')
     : part === 'flat' ? line(`M4 ${side === 'neck' ? 8.6 : side === 'waist' ? 16.4 : 19.2}a8 2 0 1 0 16 0a8 2 0 1 0-16 0`)
+    : part === 'shoulder' ? line(side === 'left' ? 'M14.6 12.500V8.200' : 'M9.400 12.500V8.200')
     : part === 'arm' ? line(side === 'left' ? 'M18.3 9.6 20.4 18' : 'M5.7 9.6 3.6 18')
     : part === 'leg' ? line(/^left/.test(side) ? 'M14.2 22 14.6 27' : 'M9.8 22 9.4 27')
     : fill('M10.6 5.6h2.8v2.6h-2.6z');
@@ -1076,6 +1081,7 @@ function validGarment(g) {
     { const fo = p.fold, sd = fo && fo.side === 1 ? 1 : -1, v2 = v => Array.isArray(v) && v.length === 2 && v.every(num);
       if (fo && v2(fo.p) && v2(fo.u) && Math.abs(Math.hypot(fo.u[0], fo.u[1]) - 1) < 0.01) p.fold = { p: fo.p, u: fo.u, side: sd };
       else if (fo && num(fo.ax)) p.fold = { ax: fo.ax, side: sd }; else delete p.fold; }
+    if (typeof p.role === 'string' && p.role) p.role = p.role.slice(0, 60); else delete p.role;
     p.name = String(p.name || 'Piece').slice(0, 60); p.color = colour(p.color) || PIECE_COLORS[0]; if (!printOf(p)) delete p.print;
     p.nextPt = Math.max(...all.map(q => q.id)) + 1;
     const pl = p.placement;
@@ -1087,6 +1093,7 @@ function validGarment(g) {
   for (const s of g.seams) { s.color = colour(s.color) || SEAM_COLORS[0]; s.rev = s.rev === true || s.rev === false ? s.rev : null; if (!(num(s.g) && s.g >= 0.3 && s.g < 1)) delete s.g; if (s.via !== 'neck') delete s.via; }
   g.name = String(g.name || 'Untitled garment').slice(0, 60);
   g.fabric = fabricKey(g.fabric);
+  if (g.design && typeof g.design === 'object') g.design = validDesign(g.design); else delete g.design;
   if (!id(g.id)) g.id = newId();
   return true;
 }
@@ -1302,7 +1309,18 @@ const split = $('split');
 }
 // ---------- design sketchbook ----------
 let design = validDesign((() => { try { return JSON.parse(localStorage.getItem('toile.design')); } catch { return null; } })());
+let designFor = null, plan = null;
+const list = a => (a.length > 4 ? `${a.slice(0, 3).join(', ')} and ${a.length - 3} more` : a.join(', '));
 function renderDesign() {
+  // a garment that was drafted here opens the sketchbook on its own design, so that one part of it can be changed
+  const g = app.doc.garment, own = g.design && g.pieces.some(p => p.role), key = own ? g.id + JSON.stringify(g.design) : '';
+  if (key !== designFor) { designFor = key; if (own) design = validDesign(g.design); }
+  plan = own ? redraft(g, design, app.doc.mannequin.m) : null;
+  const note = $('design-note'), changed = plan && plan.replaced.length + plan.added.length + plan.removed.length > 0;
+  note.hidden = !plan; $('design-update').hidden = !plan; $('design-update').disabled = !changed;
+  $('design-make').classList.toggle('primary', !plan); $('design-make').textContent = plan ? 'Create new pattern' : 'Create pattern';
+  if (plan) note.textContent = changed ? ['Update garment', plan.replaced.length ? ` redrafts ${list(plan.replaced)}` : '', plan.added.length ? `${plan.replaced.length ? ',' : ''} adds ${list(plan.added)}` : '', plan.removed.length ? `${plan.replaced.length + plan.added.length ? ',' : ''} removes ${list(plan.removed)}` : '', plan.kept.length ? `. ${list(plan.kept)} stay${plan.kept.length === 1 ? 's' : ''} as now, with your changes.` : '. Nothing of the current pattern stays.'].join('')
+    : 'This is the garment on the table. Change a part above to update just that part.';
   $('design-sketch').innerHTML = sketch(design, { figure: true });
   $('design-name').textContent = designName(design).replace(/^./, c => c.toUpperCase());
   const box = $('design-options'), left = [...box.querySelectorAll('.cards')].map(c => c.scrollLeft), top = box.scrollTop;
@@ -1316,6 +1334,14 @@ $('design-options').addEventListener('click', e => {
   design = validDesign({ ...design, [b.parentElement.dataset.key]: b.dataset.v });
   try { localStorage.setItem('toile.design', JSON.stringify(design)); } catch { /* private mode */ }
   renderDesign();
+});
+$('design-update').addEventListener('click', () => {
+  if (!plan) return;
+  const done = plan; app.doc.garment = done.garment; designFor = done.garment.id + JSON.stringify(done.garment.design);
+  app.tool = 'edit'; app.mode = null; app.sel = { piece: null, pt: null, seg: null, ring: 0, cord: null, seam: null };
+  pruneSeams(); app.commit(); app.showDesign(false); view2d.fit(); render();
+  const n = done.replaced.length + done.added.length;
+  toast(`${n ? `${n} piece${n === 1 ? '' : 's'} drafted anew` : 'Pieces removed'}; the rest kept.${done.lost ? ` ${done.lost} seam${done.lost === 1 ? '' : 's'} could not be sewn again because an edge was changed by hand: sew ${done.lost === 1 ? 'it' : 'them'} with the Sew tool.` : ''} Undo brings the garment back as it was.`);
 });
 $('design-make').addEventListener('click', () => {
   const had = app.doc.garment.pieces.length, g = draftDesign(design, app.doc.mannequin.m); g.id = newId();

@@ -221,12 +221,10 @@ export function createView3D(app, { canvas }) {
     dirty = true;
   }
 
-  // A garment is put on standing with the arms down, as it would be in life: the pieces are laid on that body, sewn
-  // and left to settle, and only then does the body move to its pose and take the cloth with it. Changing the pose
-  // of a draped garment moves the body on from where it is, cloth and all. Until it is draped the dressed mannequin
-  // stands with the arms down; a bare one shows its pose at once.
-  const DRESS = { arm: POSES.stand.arm, sit: 0 }, SETTLE = 3, ARM_SPEED = 36, SIT_TIME = 3.5;
-  let shown = '', told = false, move = null, lift = 0, poseKey = '';
+  // Until a garment is draped, the mannequin simply takes its pose and the pieces are laid on it as it stands.
+  // Changing the pose of a draped garment moves the body on from where it is, cloth and all.
+  const ARM_SPEED = 36, SIT_TIME = 3.5;
+  let shown = '', move = null, lift = 0, poseKey = '';
   const goal = () => { const p = POSES[app.doc.pose] || POSES.stand; return { arm: p.arm, sit: p.sit ? 1 : 0 }; };
   const stance = () => body.arm + '/' + body.sit;
   function showBody() {
@@ -239,14 +237,9 @@ export function createView3D(app, { canvas }) {
     dirty = true;
   }
   function setStance(g) { body.setArm(g.arm); body.setArm(g.arm); body.setSit(g.sit); if (stance() !== shown) showBody(); }
-  /** Ready to be dressed; a bare mannequin simply takes its pose. */
-  function armsReady() { move = null; setStance(asm && asm.count ? DRESS : goal()); }
   function startCloth() {
-    armsReady();
     cloth = new Cloth(asm, body, app.doc.garment.fabric);
     cloth.before = movePose;
-    startMove(SETTLE);
-    if (move && !told) { told = true; app.onSimState('The garment goes on standing, with the arms down. The body takes its pose once it is sewn.'); }
   }
   /** From where the body is now to the pose, starting at this time on the cloth's clock. */
   function startMove(at) {
@@ -272,17 +265,19 @@ export function createView3D(app, { canvas }) {
       frame(first); rebuilt = true;
     }
     const gk = JSON.stringify([g.pieces.filter(p => p.placement).map(p => [p.id, p.pts, p.cuts, p.cords, p.placement]), g.seams.map(s => [s.id, s.a, s.b, s.ax, s.bx, s.rev, s.color, s.g])]);
+    if (poseKey !== app.doc.pose) {
+      poseKey = app.doc.pose;
+      // a draped garment is carried into the new pose; one that is only laid on the body is laid again on the body as it now stands
+      if (cloth && !rebuilt && gk === garmentKey) { startMove(cloth.time); running = true; } else garmentKey = '';
+    }
     if (rebuilt || gk !== garmentKey) {
       garmentKey = gk;
-      running = false; cloth = null;
-      asm = assemble(g, body, app.meshSize, meshCache); armsReady();
+      running = false; cloth = null; move = null;
+      setStance(goal());
+      asm = assemble(g, body, app.meshSize, meshCache);
       buildParts(); pushPositions();
     }
     restyle();
-    if (poseKey !== app.doc.pose) {
-      poseKey = app.doc.pose;
-      if (cloth) { startMove(cloth.time); running = true; } else armsReady();
-    }
     if (lookKey !== g.fabric) { lookKey = g.fabric; for (const p of parts) look(p.mesh.material); }
     for (const p of parts) { p.mesh.material.emissive.set(p.id === app.sel.piece ? 0x2c0f0a : 0x000000); }
     dirty = true;
@@ -304,7 +299,7 @@ export function createView3D(app, { canvas }) {
       const t0 = performance.now();
       let ok = false;
       try { ok = cloth.step(dt); if (stance() !== shown) showBody(); } catch (err) { running = false; cloth = null; app.onSimError(err); return; }
-      if (!ok) { running = false; armsReady(); startMove(SETTLE); app.onSimState('The drape became unstable and was reset. Try moving the pieces closer to the body.'); }
+      if (!ok) { running = false; cloth = null; garmentKey = ''; sync(); app.onSimState('The drape became unstable and was reset. Try moving the pieces closer to the body.'); }
       pushPositions();
       // If the device cannot keep up, trade some accuracy for smoothness.
       slow = performance.now() - t0 > 24 ? slow + 1 : 0;
@@ -322,7 +317,7 @@ export function createView3D(app, { canvas }) {
     get draped() { return !!cloth; },
     play() { if (!asm || !asm.count) return false; if (!cloth) startCloth(); running = true; sync(); return true; },
     pause() { running = false; cloth?.release(); sync(); },
-    reset() { running = false; cloth = null; armsReady(); if (asm) pushPositions(); sync(); },
+    reset() { running = false; cloth = null; garmentKey = ''; sync(); },
     setFabric(k) { if (cloth) cloth.fabric = FABRICS[fabricKey(k)]; for (const p of parts) look(p.mesh.material); if (tight) paintTight(); dirty = true; },
     get tight() { return tight; },
     setTight(on) { tight = !!on; paintTight(); },
