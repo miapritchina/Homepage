@@ -125,6 +125,7 @@ export function assemble(garment, body, h = 2.2, cache = null) {
   }
 
   const seamPairs = [], seams = [];
+  const gath = new Map(placed.map(p => [p.id, Object.fromEntries(edges(p).map(e => [e.id, e.gather || 1]))]));
   const partOf = new Map(parts.map(p => [p.id, p]));
   const dist = (i, j) => Math.hypot(pos[i * 3] - pos[j * 3], pos[i * 3 + 1] - pos[j * 3 + 1], pos[i * 3 + 2] - pos[j * 3 + 2]);
   for (const f of folds) { seamPairs.push(...f.pairs); seams.push(f); }
@@ -136,7 +137,7 @@ export function assemble(garment, body, h = 2.2, cache = null) {
     const gap = part.mesh.gaps[e.e];
     // the mouth of a dart is sewn shut, so it is no part of the edge's length
     const sAt = part.fin.get(e.e) || r.map((v, k) => (k && !(gap && gap.has(k)) ? L += Math.hypot(xy[v * 2] - xy[r[k - 1] * 2], xy[v * 2 + 1] - xy[r[k - 1] * 2 + 1]) : L));
-    return { part, loc: r.slice(), ids: r.map(i => part.start + i), s: sAt.slice(), pleated: part.fin.has(e.e) };
+    return { part, loc: r.slice(), ids: r.map(i => part.start + i), s: sAt.slice(), pleated: part.fin.has(e.e), g: gath.get(e.p)[e.e] || 1 };
   };
   // Join a row of edges into one line of vertices, each with its place (0 to 1) along the line, measured on the flat pattern.
   const line = chain => {
@@ -148,6 +149,8 @@ export function assemble(garment, body, h = 2.2, cache = null) {
     const [ca, cb] = sides.map(sd => sd.map(strip).filter(Boolean));
     if (!ca.length || !cb.length) continue;
     // Side A keeps the order its edges were added in; each one turns so it carries on from the one before.
+    // (the first one turns too, so that it ends where the second begins: a right and a left waist both run from the centre)
+    if (ca.length > 1) { const c = ca[0], n = ca[1], e = c.ids[c.ids.length - 1], n0 = n.ids[0], n1 = n.ids[n.ids.length - 1]; if (Math.min(dist(c.ids[0], n0), dist(c.ids[0], n1)) < Math.min(dist(e, n0), dist(e, n1))) flip(c); }
     for (let k = 1; k < ca.length; k++) { const end = ca[k - 1].ids[ca[k - 1].ids.length - 1], c = ca[k]; if (dist(end, c.ids[c.ids.length - 1]) < dist(end, c.ids[0])) flip(c); }
     const A = line(ca);
     let rev;
@@ -161,7 +164,15 @@ export function assemble(garment, body, h = 2.2, cache = null) {
     const B = line(cb);
     if (rev === undefined) {
       const a0 = A.ids[0], a1 = A.ids[A.ids.length - 1], b0 = B.ids[0], b1 = B.ids[B.ids.length - 1];
-      rev = sm.rev ?? (dist(a0, b1) + dist(a1, b0) < dist(a0, b0) + dist(a1, b1));
+      let same = dist(a0, b0) + dist(a1, b1), turned = dist(a0, b1) + dist(a1, b0);
+      // The ends of an edge that goes right round an arm (a sleeve hem under a cuff) meet, and say nothing about its
+      // direction: then the way round is the one that keeps the two sides closest all along the seam.
+      if (Math.abs(same - turned) < 0.12 * Math.max(same, turned)) {
+        const at = (L, t) => { let k = 0; while (k < L.t.length - 1 && L.t[k] < t) k++; return L.ids[k]; };
+        same = turned = 0;
+        for (let q = 1; q < 8; q++) { const u = at(A, q / 8); same += dist(u, at(B, q / 8)); turned += dist(u, at(B, 1 - q / 8)); }
+      }
+      rev = sm.rev ?? turned < same;
     }
     const tb = B.t.map(v => (rev ? 1 - v : v)), pairs = [], done = new Set();
     const join = (i, j) => { const key = i < j ? i * 1e6 + j : j * 1e6 + i; if (i !== j && !done.has(key)) { done.add(key); pairs.push(i, j); seamPairs.push(i, j); } };
@@ -170,7 +181,13 @@ export function assemble(garment, body, h = 2.2, cache = null) {
     // finer side would tie two of them to one point, which the cloth between them cannot follow: that leaves holes.
     const toB = A.t.map(v => nearest(tb, v)), toA = tb.map(v => nearest(A.t, v));
     toB.forEach((j, k) => { if (toA[j] === k) join(A.ids[k], B.ids[j]); });
-    if (sm.g > 0 && sm.g < 1) for (const c of [...ca, ...cb]) if (!c.pleated) { c.part.pull(c.loc, sm.g); c.part.cord(c.loc, sm.g); }
+    if (sm.g > 0 && sm.g < 1) { for (const c of [...ca, ...cb]) if (!c.pleated) { c.part.pull(c.loc, sm.g); c.part.cord(c.loc, sm.g); } }
+    else {
+      // A side cut longer than the other is gathered onto it, as it would be at the machine. Left at its cut length it
+      // could only zigzag along the seam, which shows as teeth where a full sleeve meets its cuff.
+      const eff = cs => cs.reduce((t, c) => t + c.s[c.s.length - 1] * c.g, 0), La = eff(ca), Lb = eff(cb), k = Math.min(La, Lb) / (Math.max(La, Lb) || 1);
+      if (k < 0.9) for (const c of La > Lb ? ca : cb) if (!c.pleated && c.g === 1) { c.part.pull(c.loc, k); c.part.cord(c.loc, k); }
+    }
     if (sm.via === 'neck') nape.push(...A.ids, ...B.ids);
     seams.push({ id: sm.id, color: sm.color, pairs, rev });
   }
@@ -205,6 +222,10 @@ export class Cloth {
     // before: the drape then runs in slow motion, but it is the same drape. Longer steps instead would make the
     // cloth more elastic and less grippy, and a slippery top slid off the shoulders.
     this.fine = this.substeps = n > 5000 ? 8 : 12;
+    // A big garment is heavy: one pass leaves the cloth that carries it stretched like rubber, and a neckline then opens
+    // wide enough to slide off the shoulders. More passes hold it to its cut length.
+    this.limitPasses = n > 5000 ? 4 : n > 3000 ? 3 : 2;
+    this.rest = new Uint8Array(n); this.invL = new Float32Array(n);
     this.crimp();
   }
 
@@ -234,7 +255,7 @@ export class Cloth {
     const aS = fabric.stretch * idt2, aB = fabric.bend * idt2;
     const drag = Math.max(0, 1 - fabric.drag * dt), vmax = 260;
     for (let s = 0; s < this.substeps; s++) {
-      // Gravity eases in over the first second so seams close before the cloth drops.
+      // Gravity eases in over the first second.
       const ramp = Math.min(1, this.time / 1.0), g = -981 * (0.06 + 0.94 * ramp * ramp);
       // Seams pull gently at first, then firmly.
       const aSeam = (this.time < 1.5 ? 3e-6 * (1 - this.time / 1.5) : 0) * idt2;
@@ -270,10 +291,16 @@ export class Cloth {
       solve(pos, inv, seamPairs, 2, aSeam, true);
       // woven cloth hardly stretches: whatever the passes above left over the limit is taken up here
       // (swept the other way every second time, so a load such as a long skirt on a bodice is passed on in both directions)
-      if (fabric.limit !== undefined) solve(pos, inv, stretch, 3, 0, false, 1 + fabric.limit, s % 2 === 1);
+      if (fabric.limit !== undefined) {
+        // (a point that the body carries, on a shoulder say, gives way far less than the cloth hanging from it: the
+        // hanging cloth is drawn up to it, not the shoulder cloth dragged down and pushed back, which left it stretched)
+        const w = this.invL, rest = this.rest;
+        for (let i = 0; i < n; i++) w[i] = rest[i] ? inv[i] * 0.04 : inv[i];
+        for (let q = 0; q < this.limitPasses; q++) solve(pos, w, stretch, 3, 0, false, 1 + fabric.limit, (s + q) % 2 === 1);
+      }
       if (fabric.bendIters > 1) solve(pos, inv, seamPairs, 2, aSeam, true);
       for (let k = 0; k < this.asm.held.length; k++) { const o = this.asm.held[k] * 3 + 1; if (pos[o] < this.holdY[k]) pos[o] = this.holdY[k]; }
-      this.body.resolve(pos, prev, inv, n, fabric.thick ?? 0.45, fabric.friction);
+      this.body.resolve(pos, prev, inv, n, fabric.thick ?? 0.45, fabric.friction, this.rest);
       if (this.before) this.body.resolveLinks(pos, inv, stretch, fabric.thick ?? 0.45);
       // A sewn seam is one line of cloth: once its two sides have met they are welded, so no pass above can leave holes between stitches.
       // (the reach grows with time: a seam that the body or a tight fit holds open is closed all the same, and shows as strain instead)

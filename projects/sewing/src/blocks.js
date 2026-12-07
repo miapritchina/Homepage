@@ -29,6 +29,14 @@ export function measures(m) {
   };
 }
 
+/** Round the arm, d cm down from the shoulder: the upper arm tapering to the wrist, as the mannequin is built. */
+export function armGirth(m, d) {
+  const up = m.upperArm || 0.3 * m.bust, wr = Math.max(13.8, 0.17 * m.bust), f = Math.max(0, Math.min(1, d / (m.armLength || 58)));
+  const keys = [[0, 1.08 * up], [0.22, up], [0.5, 0.82 * up], [0.57, 0.8 * up], [0.68, 0.8 * up], [0.97, wr], [1, wr]];
+  for (let i = 1; i < keys.length; i++) if (f <= keys[i][0]) return lerp(keys[i - 1][1], keys[i][1], (f - keys[i - 1][0]) / (keys[i][0] - keys[i - 1][0]));
+  return wr;
+}
+
 // ---------- small geometry ----------
 const rot = (p, o, a) => { const c = Math.cos(a), s = Math.sin(a), x = p[0] - o[0], y = p[1] - o[1]; return [o[0] + x * c - y * s, o[1] + x * s + y * c]; };
 const quadAt = (a, c, b, t) => [(1 - t) ** 2 * a[0] + 2 * t * (1 - t) * c[0] + t * t * b[0], (1 - t) ** 2 * a[1] + 2 * t * (1 - t) * c[1] + t * t * b[1]];

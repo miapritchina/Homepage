@@ -75,6 +75,7 @@ export function createView3D(app, { canvas }) {
       if (Math.abs(det) < 1e-4) return;
       drag.piece.placement.du = Math.round((drag.du + (dx * vy - dy * vx) / det) * 10) / 10;
       drag.piece.placement.dv = Math.round((drag.dv + (ux * dy - uy * dx) / det) * 10) / 10;
+      app.placed(drag.piece); // (its mirror image, if it has one, slides the same way on the other side)
       drag.changed = true;
       app.touch();
     }

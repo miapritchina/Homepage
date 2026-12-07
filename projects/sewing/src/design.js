@@ -2,7 +2,7 @@
 // and draft the pattern pieces for the current body. Nothing here guesses: every option is a fixed recipe.
 import { PIECE_COLORS, SEAM_COLORS, bounds, dartSeams, edges, tidy, uid } from './pattern.js';
 import { cutPiece } from './surgery.js';
-import { bodice, corset, measures, ring, skirt as skirtBlock, sleeve as sleeveBlock, trousers } from './blocks.js';
+import { armGirth, bodice, corset, measures, ring, skirt as skirtBlock, sleeve as sleeveBlock, trousers } from './blocks.js';
 
 /** A corset is a close-fitting panelled bodice; with the strapless neckline it has no shoulders at all. */
 const strapless = d => d.top === 'corset' && d.neck === 'strapless';
@@ -639,7 +639,9 @@ export function draftDesign(d, m) {
         if (cuffed) {
           // a straight band: at the wrist it is the wrist plus 3 cm (a wide one plus 5), higher up it is as wide as the sleeve before any fullness was added
           const E = S.end, hemL = edges(E.piece).find(e => e.id === E.ids.hem).length, W = wrist ? Math.min(hemL, measures(m).wrist + (d.cuff === 'wide' ? 5 : 3)) : hemL * Math.min(1, E.natural || 1), down = Math.max(...S.piece.pts.map(p => p.y)) + (S.lowH || 0) + (S.off || 0);
-          const C = piece(left ? 'Left cuff' : 'Right cuff', PIECE_COLORS[6], [{ k: 'top', x: -W / 2, y: 0, en: 'cuff seam' }, { k: 'a', x: W / 2, y: 0, en: 'cuff end' }, { k: 'hem', x: W / 2, y: cuffH, en: 'cuff edge' }, { k: 'b', x: -W / 2, y: cuffH, en: 'cuff end' }], { placement: place(left ? 'arm-left' : 'arm-right', { dv: -r2(down) }) });
+          // (a cuff at the wrist goes round the arm with 4.5 cm to spare at both its edges, so a deep one is wider at the top)
+          const Wb = wrist ? Math.max(W, Math.min(hemL, armGirth(m, m.armLength) + 4.5)) : W, Wt = wrist ? Math.max(Wb, Math.min(hemL, armGirth(m, m.armLength - cuffH) + 4.5)) : W;
+          const C = piece(left ? 'Left cuff' : 'Right cuff', PIECE_COLORS[6], [{ k: 'top', x: -Wt / 2, y: 0, en: 'cuff seam' }, { k: 'a', x: Wt / 2, y: 0, en: 'cuff end' }, { k: 'hem', x: Wb / 2, y: cuffH, en: 'cuff edge' }, { k: 'b', x: -Wb / 2, y: cuffH, en: 'cuff end' }], { placement: place(left ? 'arm-left' : 'arm-right', { dv: -r2(down), offset: 0.5 }) });      // (put on close, so it goes most of the way round the arm before its ends are joined)
           pieces.push(C.piece); cuffs.push(C);
           sew(ref(C, 'top'), ref(S.end, 'hem'), true); sew(ref(C, 'a'), ref(C, 'b'));
         }

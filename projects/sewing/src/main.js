@@ -56,6 +56,13 @@ const app = {
     syncTwin(app.doc.garment, piece);
   },
   touch() { app.link(); render(); },
+  /** A piece that is linked to its mirror image has been moved on the body: its mirror image is moved the same way on the other side. */
+  placed(piece) {
+    const t = piece && piece.twin && app.piece(piece.twin.id), pl = piece && piece.placement;
+    if (!t) return;
+    const sn = pl && app.body.snaps.find(s => s.id === pl.snap);
+    t.placement = pl ? { ...pl, snap: sn ? sn.mirror : pl.snap, du: -(pl.du || 0), rot: -(pl.rot || 0) } : null;
+  },
   commit() { app.link(); pushHistory(); render(); },
   /** Cut every piece the line goes right across (or only the selected one, when it is one of them). */
   cutAlong(p, q) {
@@ -505,7 +512,7 @@ function renderChrome() {
       acts = `<b>${esc(piece.name)}</b><button data-act="cut-start">Cut</button><button data-act="spread-start">Cut and spread</button>${mirrorBtn}<button data-act="dart-add">Dart</button><button data-act="diamond-add">Diamond dart</button><button data-act="dup">Duplicate</button>`;
     }
   } else if (app.tool === 'move') {
-    hint = piece ? (piece.placement ? 'Drag the piece on the body to slide it. Turn it, or bring it closer, with the buttons.' : 'Choose where this piece goes on the body.') : 'Tap a piece to put it on the body.';
+    hint = piece ? (piece.placement ? `Drag the piece on the body to slide it. Turn it, or bring it closer, with the buttons.${twin ? ' Its mirror image moves the same way.' : ''}` : 'Choose where this piece goes on the body.') : 'Tap a piece to put it on the body.';
     if (piece) acts = `<b>${esc(piece.name)}</b>${placeBtn}${piece.placement ? PLACE_ACTS : ''}<button data-act="rename">Rename</button><label class="swatch" title="Colour"><input type="color" data-act="color" value="${esc(piece.color)}"></label><button data-act="print-menu" aria-haspopup="menu">${PRINTS[printOf(piece) || 'plain'].label} ▾</button><button data-act="del" class="danger">Delete</button>`;
   } else if (app.tool === 'sew') {
     const seam = g.seams.find(s => s.id === app.sel.seam), info = seam && seamInfo(seam);
@@ -947,10 +954,10 @@ function act(name, target) {
     case 'seam-neck': { const tw = mirrorSeam(seam); if (seam.via) delete seam.via; else seam.via = 'neck'; if (tw) { if (seam.via) tw.via = seam.via; else delete tw.via; } } app.commit(); return toast(seam.via ? 'In the drape this seam is taken round the neck and tied at the back, like halter straps.' : 'The seam is sewn straight across again.');
     case 'seam-flip': { const cur = view3d.debug().asm.seams.find(s => s.id === seam.id); seam.rev = !(cur ? cur.rev : seam.rev); return app.commit(); }
     case 'seam-del': { const tw = mirrorSeam(seam); g.seams = g.seams.filter(s => s !== seam && s !== tw); app.sel.seam = null; app.commit(); if (tw) toast('The matching seam on the other side was removed too.'); return; }
-    case 'rot-l': pl.rot = (pl.rot || 0) + 5; return app.commit();
-    case 'rot-r': pl.rot = (pl.rot || 0) - 5; return app.commit();
-    case 'closer': pl.offset = Math.max(0.5, (pl.offset ?? 3) - 1); return app.commit();
-    case 'further': pl.offset = Math.min(30, (pl.offset ?? 3) + 1); return app.commit();
+    case 'rot-l': pl.rot = (pl.rot || 0) + 5; app.placed(piece); return app.commit();
+    case 'rot-r': pl.rot = (pl.rot || 0) - 5; app.placed(piece); return app.commit();
+    case 'closer': pl.offset = Math.max(0.5, (pl.offset ?? 3) - 1); app.placed(piece); return app.commit();
+    case 'further': pl.offset = Math.min(30, (pl.offset ?? 3) + 1); app.placed(piece); return app.commit();
   }
 }
 for (const id of ['actions2d', 'actions3d']) {
@@ -1207,6 +1214,7 @@ menu.addEventListener('click', async e => {
     closeMenu();
     if (!piece) return;
     piece.placement = snap ? { rot: 0, offset: 3, ...(piece.placement || {}), snap, du: 0, dv: 0 } : null;
+    app.placed(piece);
     return app.commit();
   }
   const pick = e.target.closest('button')?.dataset || {};

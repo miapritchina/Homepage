@@ -350,9 +350,11 @@ export function buildBody(mIn) {
    * Push cloth particles out of the body and off the floor.
    * pos/prev are xyz arrays; friction removes part of the sideways slide of a touching particle.
    */
-  function resolve(pos, prev, inv, count, margin, mu) {
+  /** `rest`, if given, is set to 1 for each point that lies on top of the body (or the floor) and is carried by it. */
+  function resolve(pos, prev, inv, count, margin, mu, rest) {
     const nc = caps.length;
     for (let i = 0; i < count; i++) {
+      if (rest) rest[i] = 0;
       if (inv[i] === 0) continue;
       const o = i * 3;
       let x = pos[o], y = pos[o + 1], z = pos[o + 2];
@@ -399,12 +401,16 @@ export function buildBody(mIn) {
         }
       }
       if (depth > 0) {
+        if (rest && ny > 0.5) rest[i] = 1;
         // Friction: a touching particle loses part of its sideways motion this step.
         let tx = x - prev[o], ty = y - prev[o + 1], tz = z - prev[o + 2];
         const dn = tx * nx + ty * ny + tz * nz;
         tx -= dn * nx; ty -= dn * ny; tz -= dn * nz;
         const tl = Math.sqrt(tx * tx + ty * ty + tz * tz);
-        if (tl > 1e-7) { const k = Math.min(1, mu * depth / tl + mu * 0.35); x -= tx * k; y -= ty * k; z -= tz * k; }
+        // (cloth that lies on top of the body, on the shoulders above all, carries the weight of the garment: it grips
+        // whatever the cloth is, or a slippery dress with a heavy skirt slides off the shoulders and down)
+        const mu2 = ny > 0.6 ? Math.max(mu, 0.65) : mu;
+        if (tl > 1e-7) { const k = Math.min(1, mu2 * depth / tl + mu2 * 0.35); x -= tx * k; y -= ty * k; z -= tz * k; }
         // An arm that is moving has moved on from where the cloth last touched it: friction may not hold the cloth back inside it.
         if (hit >= 0 && moving) {
           const q = hit * 14, ax = capData[q], ay = capData[q + 1], az = capData[q + 2], ex = capData[q + 3] - ax, ey = capData[q + 4] - ay, ez = capData[q + 5] - az;

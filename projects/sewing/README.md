@@ -213,7 +213,8 @@ and blending, flow through, cut and spread, pivot.
 - **Two-finger tap** undoes, three-finger tap redoes.
 - **Example dress**: bodices and skirt panels are on the fold; the right sleeve is the left one mirrored.
 - **Mirror**: tap the piece, **Mirror**. Reshaping either piece changes the other.
-  **Unlink mirror** separates them.
+  **Unlink mirror** separates them. Moving, turning or bringing one of them closer on the body moves the other the
+  same way on the other side.
 - **New pieces**: **+ Piece** has **Draw a piece** (tap each corner, tap the first again to
   close), **Rectangle…** and **Circle…** by size (a circle can have a hole in the middle, for a circular skirt or a cape), blocks drafted from the body, and SVG import.
 
