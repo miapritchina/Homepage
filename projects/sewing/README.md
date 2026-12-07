@@ -82,6 +82,16 @@ over the shoulder to the top of the back seam, where a short edge is marked off 
   *Hem and cuff*: plain, gathered, a narrow cuff or a wide one. So a bishop sleeve is long, flared, with a narrow
   cuff; a puff sleeve is short, gathered at the head, flared, with a gathered hem. Designs saved with the old sleeve
   names open as the same sleeve.
+- **Camisole** and **V camisole** are necklines of a fitted or relaxed top: no shoulders, the front cut across above
+  the bust, the back straight across at the underarm, and spaghetti or wide straps over the shoulders. With the
+  shift-dress length it is a slip.
+- **Front opening**: *Buttoned front* cuts two fronts, each carried 1.5 cm past the centre front as a button stand;
+  *Double breasted* carries them 6 cm (less on a narrow neckline). In the drape the two fronts are joined where they
+  overlap at the neckline and at the hem, since buttons are not simulated.
+- **Yoke**: the back, or the front and back, cut straight across through the armholes and sewn together again.
+- **Under the bust** is a top length: with a skirt it gives an empire line. Gathers in the waist of a top worn on its
+  own are sewn onto a 3 cm band, which holds them.
+- **Shirt collar**: a stand open at the centre front with a fall sewn to its top edge.
 - **Sleeve cut**: set-in, **raglan** (the shoulder above a line from the neck to the balance point of the armscye
   goes to the sleeve, which gets a shoulder dart), or **kimono** (sleeve and bodice in one piece, the bust dart left
   unsewn as ease). Cuffs fit set-in and raglan sleeves.

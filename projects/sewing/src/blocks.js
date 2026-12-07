@@ -129,7 +129,7 @@ export function bodice(m0, opt = {}) {
   // the hip line must hold half the hip plus 2.5 cm
   const hipAdd = Math.max(0, (m.hip / 2 + 2.5 - half) / 2);
   // (a cropped hem stays 3 cm clear of the bust dart, which opens 5 cm below the underarm)
-  const hemY = { crop: Math.min(y5, Math.max(y5 - 8, y2 + 8)), waist: y5, hip: y7, tunic: y7 + 14, dress: y5 + m.waistToKnee - 2 }[length] ?? y5;
+  const hemY = { crop: Math.min(y5, Math.max(y5 - 8, y2 + 8)), empire: Math.min(y5 - 2, Math.max(bp[1] + 7.5, y2 + 8)), waist: y5, hip: y7, tunic: y7 + 14, dress: y5 + m.waistToKnee - 2 }[length] ?? y5;
   const flare = length === 'dress' ? 3 : length === 'tunic' ? 1.5 : 0;
 
   // neckline of the design, on the shoulder line
@@ -199,7 +199,7 @@ export function bodice(m0, opt = {}) {
   // opt.bust: { at: 'shoulder' | 'armhole' | 'neck' | 'waist', gathers } moves the bust dart by pivoting about the bust
   // point (p. 84): the side dart closes, and the part of the outline between it and the new place swings round.
   let gathered = null;
-  if (opt.bust && opt.bust.at && opt.bust.at !== 'side' && dart > 1 && !opt.raglan && !opt.kimono && shape !== 'princess') {
+  if (opt.bust && opt.bust.at && opt.bust.at !== 'side' && dart > 1 && !opt.raglan && !opt.kimono && !opt.cami && shape !== 'princess') {
     const at = opt.bust.at, i1 = front.findIndex(q => q.dart === 1), turn = (q, ang) => { [q.x, q.y] = rot([q.x, q.y], bp, ang); if (q.c) { const c = []; for (let k = 0; k < q.c.length; k += 2) c.push(...rot([q.c[k], q.c[k + 1]], bp, ang)); q.c = c; } return q; };
     const mouth = (A, B) => { const mx = (A.x + B.x) / 2 - bp[0], my = (A.y + B.y) / 2 - bp[1], l = Math.hypot(mx, my) || 1, back = Math.min(3, l * 0.3); return { x: bp[0] + mx / l * back, y: bp[1] + my / l * back, dart: 2 }; };
     const open = (X0, X1) => (opt.bust.gathers ? [{ ...X0, smooth: true }, { ...X1, smooth: true }] : [{ ...X0, dart: 1 }, mouth(X0, X1), { ...X1, dart: 3 }]);
@@ -251,7 +251,28 @@ export function bodice(m0, opt = {}) {
   ];
   // de Casteljau: a curve from p0 to p1 with controls cs (none, one or two points), cut at t
   const cut = (p0, cs, p1, t) => { let row = [p0, ...cs, p1]; const lft = [row[0]], rgt = [row[row.length - 1]]; while (row.length > 1) { row = row.slice(1).map((q, i) => [lerp(row[i][0], q[0], t), lerp(row[i][1], q[1], t)]); lft.push(row[0]); rgt.unshift(row[row.length - 1]); } return { pt: row[0], c1: lft.slice(1, -1), c2: rgt.slice(1, -1) }; };
-  let raglan = null, kimono = null;
+  let raglan = null, kimono = null, cami = null, fronts = null;
+  if (opt.cami && shape !== 'princess') {
+    // A camisole: no shoulders. The front is cut across above the bust and the back straight across at the underarm;
+    // a short edge is marked off on each for the end of a strap.
+    const w = opt.cami.w || 1, yT = bp[1] - 9, iS = front.findIndex(q => q.k === 'side'), und = front[iS], xb = x14 / 2 + 2, yB = y2 + 0.5;
+    front.splice(0, iS, { x: 0, y: opt.cami.v ? bp[1] - 1.5 : yT + 1.5, ...(opt.cami.v ? {} : { smooth: true }), k: 'top', en: 'top edge' }, { x: bp[0] - w / 2, y: yT, k: 'tab', en: 'strap' }, { x: bp[0] + w / 2, y: yT, k: 'arm', en: 'armhole edge', c: [lerp(bp[0], und.x, 0.45), und.y - 1] });
+    back.splice(0, back.findIndex(q => q.k === 'side'), { x: 0, y: yB, smooth: true, k: 'top', en: 'top edge' }, { x: xb - w / 2, y: yB, k: 'tab', en: 'strap' }, { x: xb + w / 2, y: yB, k: 'arm', en: 'armhole edge' });
+    cami = { front: yT, back: yB, xf: bp[0], xb };
+  } else if (opt.lap && !opt.raglan && !opt.kimono && shape !== 'princess') {
+    // A front that opens: two fronts, each carried `lap` past the centre front as a button stand, so they overlap by
+    // twice that. The part of the neckline and of the hem that lies in the overlap is an edge of its own, so the two
+    // fronts can be joined there.
+    const iSh = front.findIndex(q => q.k === 'sh'), lap = Math.min(opt.lap, front[iSh].x - 2);
+    let j = 0; while (j < iSh - 1 && front[j + 1].x < lap) j++;
+    const A = front[j], Bn = front[j + 1], cs = A.c ? (A.c.length === 4 ? [[A.c[0], A.c[1]], [A.c[2], A.c[3]]] : [A.c]) : [];
+    let lo = 0, hi = 1; for (let k = 0; k < 30; k++) { const t = (lo + hi) / 2; if (cut([A.x, A.y], cs, [Bn.x, Bn.y], t).pt[0] < lap) lo = t; else hi = t; }
+    const sp = cut([A.x, A.y], cs, [Bn.x, Bn.y], lo), plain = q => { const o = { x: q.x, y: q.y, smooth: true }; if (q.c) o.c = q.c; return o; };
+    const C = front[front.length - 1], prev = front[front.length - 2], list = [{ x: -lap, y: front[0].y, k: 'lap', en: 'button stand' }, ...front.slice(0, j).map(plain), { x: A.x, y: A.y, smooth: true, ...(A.c ? { c: sp.c1.flat() } : {}) },
+      { x: sp.pt[0], y: sp.pt[1], k: 'neck', en: 'neckline', ...(A.c ? { c: sp.c2.flat() } : {}) }, ...front.slice(j + 1, -1),
+      ...(prev.x > lap + 0.5 ? [{ x: lap, y: lerp(C.y, prev.y, lap / prev.x), k: 'lapHem', en: 'button stand' }] : []), { x: 0, y: C.y, smooth: true }, { x: -lap, y: C.y, k: 'edge', en: 'front edge' }];
+    fronts = sd => { const o = ring(list, sd); let next = o.pts.length + 1; if (wdF?.cut) o.cuts = [(sd > 0 ? wdF.cut : wdF.cut.map(q => [-q[0], q[1]]).reverse()).map(q => ({ id: next++, x: r2(q[0]), y: r2(q[1]) }))]; o.nextPt = next; return o; };
+  }
   if (opt.raglan) {
     // Raglan (pp. 100-101): the shoulder of the bodice, above a line from the neck to the balance point of the armscye,
     // is cut away and becomes part of the sleeve. take(list, curves, lower) does that to one half outline.
@@ -352,7 +373,7 @@ export function bodice(m0, opt = {}) {
     through(sb, sb.findIndex(q => q.k === 'pr'), sb.length);
     return { panels: { cf: whole(cf), sf: s => ring(sf, s), cb: whole(cb), sb: s => ring(sb, s) }, armhole: { fu, fl, bu, bl, H }, hem, m };
   }
-  return { front: finish(front, wdF), back: finish(back, wdB), armhole: { fu, fl, bu, bl, H }, hem, raglan, kimono, gathered, m };
+  return { front: finish(front, wdF), back: finish(back, wdB), armhole: { fu, fl, bu, bl, H }, hem, raglan, kimono, gathered, cami, fronts, m };
 }
 
 // ---------- one-piece sleeve (p. 70) ----------
