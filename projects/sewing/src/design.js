@@ -63,7 +63,7 @@ export const DESIGN_OPTIONS = [
   { key: 'flare', label: 'Side seams', show: d => hasTop(d) && d.top !== 'corset' && ['hip', 'tunic', 'dress'].includes(d.toplen), options: [['straight', 'Straight'], ['trapeze', 'Flared out']] },
   { key: 'midriff', label: 'Midriff', show: d => hasTop(d) && d.toplen === 'empire', options: [['none', 'No band'], ['band', 'Midriff band']] },
   { key: 'tophem', label: 'Top hem', show: d => hasTop(d) && !hangs(d) && !joined(d), options: [['plain', 'Plain'], ['band', 'Gathered into a band'], ['frill', 'Frill']] },
-  { key: 'skirt', label: 'Skirt', options: [['none', 'No skirt'], ['straight', 'Straight'], ['aline', 'A-line'], ['flared', 'Quarter circle'], ['half', 'Half circle'], ['circle', 'Full circle'], ['gore4', 'Four gores'], ['panel', 'Six panels'], ['gored', 'Eight gores'], ['gathered', 'Gathered'], ['yoke', 'Yoke and gathers'], ['godet', 'Godets'], ['wrap', 'Wrap'], ['tulip', 'Tulip']] },
+  { key: 'skirt', label: 'Skirt', options: [['none', 'No skirt'], ['straight', 'Straight'], ['aline', 'A-line'], ['flared', 'Quarter circle'], ['half', 'Half circle'], ['circle', 'Full circle'], ['gore4', 'Four gores'], ['panel', 'Six panels'], ['gored', 'Eight gores'], ['gathered', 'Gathered'], ['tiered', 'Three tiers'], ['yoke', 'Yoke and gathers'], ['godet', 'Godets'], ['wrap', 'Wrap'], ['tulip', 'Tulip']] },
   { key: 'skirtlen', label: 'Skirt length', needs: 'skirt', options: [['peplum', 'Peplum', d => d.top !== 'none' && (strapless(d) || ['waist', 'hip'].includes(d.toplen))], ['mini', 'Mini'], ['knee', 'Knee'], ['midi', 'Midi'], ['maxi', 'Maxi']] },
   { key: 'hem', label: 'Skirt hem', show: d => FRILLED.includes(d.skirt) && d.skirtlen !== 'peplum', options: [['plain', 'Plain'], ['frill', 'Frill']] },
   { key: 'legs', label: 'Trousers', options: [['none', 'No trousers'], ['straight', 'Straight'], ['tapered', 'Tapered'], ['bootcut', 'Bootcut'], ['wide', 'Wide'], ['culottes', 'Flared culottes']] },
@@ -97,6 +97,7 @@ export const DESIGN_PRESETS = [
   ['Batwing top', { ...NO, top: 'relaxed', sleeve: 'three', cut: 'batwing', toplen: 'hip', neck: 'boat', tophem: 'band' }],
   ['Tracksuit top', { ...NO, top: 'relaxed', sleeve: 'long', cut: 'dropped', cuff: 'narrow', toplen: 'hip', tophem: 'band', collar: 'stand' }],
   ['Hoodie', { ...NO, top: 'relaxed', sleeve: 'long', cut: 'dropped', cuff: 'narrow', toplen: 'hip', tophem: 'band', collar: 'hood' }],
+  ['Tiered skirt', { top: 'none', skirt: 'tiered', skirtlen: 'midi', waistband: 'elastic' }],
   ['Tulip skirt', { top: 'none', skirt: 'tulip', skirtlen: 'knee', waistband: 'band' }],
   ['Trousers', { ...NO, top: 'none', legs: 'straight', waistband: 'band' }],
   ['Jeans', { ...NO, top: 'none', legs: 'tapered', rise: 'hip', waistband: 'shaped' }],
@@ -128,7 +129,7 @@ export function designName(d) {
   const sl = !shaped(d) ? len : d.full === 'lantern' ? `${len} lantern` : d.full === 'lower' ? `${len} flounced` : look === 'bishop' && d.sleeve === 'long' ? 'bishop' : look === 'puff' ? `${len} puff` : look === 'flutter' ? `${len} flutter` : look === 'head' ? `${len} gathered` : d.full !== 'straight' ? `${len} flared` : len;
   const neck = d.collar === 'hood' ? 'hooded' : d.collar !== 'none' ? `${lab('collar', d.collar).toLowerCase().replace(/ collar$/, '')}-collar` : `${lab('neck', d.neck).replace(/-neck$/, '')} neck`;
   const top = d.top === 'none' ? '' : camiOn(d) ? `${d.neck === 'camiv' ? 'V-neck ' : ''}${{ dress: 'slip dress', tunic: 'long camisole', empire: 'bra top' }[d.toplen] || 'camisole'}${d.strap === 'wide' ? ' with wide straps' : ''}` : strapless(d) ? (d.strap === 'spaghetti' ? 'Corset with spaghetti straps' : d.strap === 'wide' ? 'Corset with wide straps' : 'Strapless corset') : `${isPrincess(d) && d.top !== 'corset' ? 'princess-seam ' : ''}${neck} ${d.sleeve === 'none' ? 'sleeveless' : sl + '-sleeve'} ${what}${cuffOn(d) ? (d.cuff === 'wide' ? ' with wide cuffs' : ' with cuffs') : ''}`.replace(/(\S+-sleeve)/, d.sleeve !== 'none' && d.cut !== 'setin' ? `${d.cut === 'dropped' ? 'drop-shoulder' : d.cut} $1` : '$1') + (d.midriff === 'band' && d.toplen === 'empire' ? ' with a midriff band' : '') + (hasTop(d) && !hangs(d) && !joined(d) && d.tophem !== 'plain' ? (d.tophem === 'band' ? ' on a band' : ' with a frilled hem') : '');
-  const kindS = { yoke: 'yoked', gathered: 'gathered', godet: 'godet', wrap: 'wrap', tulip: 'tulip', flared: 'flared', half: 'half-circle', circle: 'circle', panel: 'panelled', gored: 'gored', gore4: 'four-gore' }[d.skirt] || lab('skirt', d.skirt).toLowerCase();
+  const kindS = { tiered: 'tiered', yoke: 'yoked', gathered: 'gathered', godet: 'godet', wrap: 'wrap', tulip: 'tulip', flared: 'flared', half: 'half-circle', circle: 'circle', panel: 'panelled', gored: 'gored', gore4: 'four-gore' }[d.skirt] || lab('skirt', d.skirt).toLowerCase();
   const el = banded(d) && d.waistband === 'elastic' ? 'elastic-waist ' : '';
   const skirt = d.skirt === 'none' ? '' : d.skirtlen === 'peplum' ? `${kindS} peplum` : `${lab('skirtlen', d.skirtlen).toLowerCase()} ${d.legs === 'none' ? el : ''}${kindS} skirt${frilled(d) ? ' with a frill' : ''}`;
   const legs = d.legs === 'none' ? '' : el + (d.pleat === 'pleated' ? 'pleated ' : '') + (d.leglen === 'shorts' ? `${d.legs === 'culottes' ? 'flared' : d.legs} shorts` : `${{ knee: 'knee-length ', crop: 'cropped ', full: '' }[d.leglen]}${d.legs === 'culottes' ? 'culottes' : d.legs + ' trousers'}`) + (d.rise === 'hip' ? ' on the hips' : '') + (d.leghem === 'cuff' ? ' with cuffs' : '');
@@ -253,6 +254,7 @@ function skirtHalf(d) {
     hx = 19 + len * 0.26; hem = `Q${f(hx * 0.8)} ${f(y1 + 2.6)} ${f(hx * 0.6)} ${f(y1 + 0.6)}Q${f(hx * 0.4)} ${f(y1 - 0.6)} ${f(hx * 0.25)} ${f(y1 + 1.4)}Q${f(hx * 0.1)} ${f(y1 + 2.2)} 0 ${f(y1 + 1.2)}`;
     side = (yoke ? `Q17 ${WAIST + 5} ${x0} ${y0}` : '') + `C${f(x0 + 4)} ${f(y0 + 3)} ${f(hx - 1)} ${f(y0 + (y1 - y0) * 0.5)} ${f(hx)} ${f(y1)}`;
     if (yoke) lines.push(`M0 ${f(y0 + 1)}Q${f(x0 / 2)} ${f(y0 + 1)} ${x0} ${y0}`);
+    if (k === 'tiered') for (const t of [1 / 3, 2 / 3]) { const yy = WAIST + len * t, xx = lerp(x0 + 3.4, hx, t); lines.push(`M0 ${f(yy + 1.2)}Q${f(xx / 2)} ${f(yy + 1.4)} ${f(xx)} ${f(yy)}`); for (let i = 0; i < 4; i++) lines.push(`M${f(xx * (0.14 + i * 0.22))} ${f(yy + 1.6)}l.3 2.8`); }
     for (let i = 0; i < 5; i++) { const x = x0 * (0.12 + i * 0.19), yy = y0 + (yoke ? 1 - i * 0.2 : 0); lines.push(`M${f(x)} ${f(yy + 0.4)}Q${f(x * 1.08)} ${f(yy + 4)} ${f(x * 1.18)} ${f(yy + (i % 2 ? 9 : 6))}`); }
     lines.push(`M${f(hx * 0.6)} ${f(y1 + 0.6)}Q${f(x0 * 0.9)} ${f(y1 - len * 0.3)} ${f(x0 * 0.85)} ${f(y0 + 10)}`, `M${f(hx * 0.25)} ${f(y1 + 1.4)}Q${f(x0 * 0.3)} ${f(y1 - len * 0.3)} ${f(x0 * 0.3)} ${f(y0 + 12)}`);
   }
@@ -488,9 +490,11 @@ function cutQuad(p0, c, p1, y) {
  * One skirt panel. `from` is set when the skirt hangs from a top that ends below the waist: { q: the quarter width
  * of the top's hem, drop: how far below the waist }. Returns { piece, ids: { waist, sideR, sideL }, low?, godet? }.
  */
-function draftSkirt(d, m, back, from) {
+function draftSkirt(d0, m, back, from) {
+  // (a tiered skirt starts as a gathered one a third as long; the lower tiers are added to it)
+  const tiers = d0.skirt === 'tiered' ? 3 : 1, d = tiers > 1 ? { ...d0, skirt: 'gathered' } : d0;
   const ww = (m.waist + 2) / 4, hw = (m.hip + 6) / 4, hd = m.waistToHip, knee = m.waistToKnee, drop = from ? from.drop : 0;
-  const len = skirtLength(d, m, drop), al = RINGS[d.skirt];
+  const len = skirtLength(d, m, drop) / tiers, al = RINGS[d.skirt];
   let pts; const col = PIECE_COLORS[back ? 6 : 3], snap = back ? 'hips-back' : 'hips-front';
   // a half or a full circle is put on flat, level with the waist, and falls from there; everything else is wrapped round the hips
   const flat = al > 0.5 ? (q => { const r = q / al, y0 = r * Math.cos(al) - r, H = len - y0; return place('flat-waist', { rot: back ? 180 : 0, dv: r2(back ? r + len - H / 2 : -(H / 2 + r + y0)), offset: r2(1.5 - drop) }); }) : null;
@@ -501,7 +505,7 @@ function draftSkirt(d, m, back, from) {
     const q = from.q;
     if (al) pts = ringPanel(q, len, al);
     else {
-      const W = kind === 'gathered' || kind === 'yoke' ? q * 1.6 : q, hem = kind === 'aline' ? W + len * 0.18 : kind === 'straight' ? W : W + 2;
+      const W = kind === 'gathered' || kind === 'yoke' ? q * (tiers > 1 ? 1.35 : 1.6) : q, hem = kind === 'aline' ? W + len * 0.18 : kind === 'straight' ? W : W + 2;
       pts = [{ k: 'waist', x: -W, y: 0, en: 'waist', ...(W > q ? { g: r2(q / W) } : {}) }, { k: 'sideR', x: W, y: 0, en: 'side seam' },
         ...(d.skirt === 'godet' ? [{ k: 'lowR', x: W, y: len * 0.55, en: 'godet seam' }] : []), { k: 'hem', x: hem, y: len, en: 'hem' },
         ...(d.skirt === 'godet' ? [{ k: 'gAR', x: W / 2 + 0.3, y: len, en: 'godet seam' }, { k: 'gBR', x: W / 2, y: len * 0.55, en: 'godet seam' }, { k: 'hem2R', x: W / 2 - 0.3, y: len, en: 'hem' }, { k: 'gBL', x: -W / 2 + 0.3, y: len, en: 'godet seam' }, { k: 'gAL', x: -W / 2, y: len * 0.55, en: 'godet seam' }, { k: 'hemL', x: -W / 2 - 0.3, y: len, en: 'hem' }] : []),
@@ -521,7 +525,7 @@ function draftSkirt(d, m, back, from) {
   }
   if (d.skirt === 'gathered') {
     // slightly gathered: a rectangle a quarter hip + 15 cm wide for each quarter, the waist 1.5 cm higher at the side
-    const W = m.hip / 4 + 15;
+    const W = m.hip / 4 + (tiers > 1 ? 8 : 15);
     pts = [{ k: 'waist', x: -W, y: -1.5, c: [0, 1.5], hd: 1, g: r2(ww / W), en: 'waist' }, { k: 'sideR', x: W, y: -1.5, en: 'side seam' }, { k: 'hem', x: W, y: len, en: 'hem' }, { k: 'sideL', x: -W, y: len, en: 'side seam' }];
   } else if (d.skirt === 'yoke') {
     // a yoke fitted over the hip, and a straight panel with extra ease gathered onto it
@@ -765,6 +769,20 @@ export function draftDesign(d, m) {
       add('hips-front', xs(F), [F, 'gAR'], [F, 'gBR']); add('hips-front', -xs(F), [F, 'gAL'], [F, 'gBL']);
       add('hips-back', xs(B), [B, 'gAR'], [B, 'gBR']); add('hips-back', -xs(B), [B, 'gAL'], [B, 'gBL']);
       add('hips-left', 0, [F, 'lowR'], [B, 'lowL']); add('hips-right', 0, [F, 'lowL'], [B, 'lowR']);
+    }
+    if (d.skirt === 'tiered' && F.piece) {
+      // each lower tier is a strip 1.4 times as long as the hem above it, gathered onto that hem
+      let up = [F, B];
+      for (let i = 2; i <= 3; i++) {
+        const row = up.map((P, bi) => {
+          const e = edges(P.piece).find(x => x.id === P.ids.hem), W = e.length * 0.7, bb = bounds(P.piece), h = bb.y1 - Math.max(0, bb.y0);
+          const T = piece(`${bi ? 'Back' : 'Front'} tier ${i}`, PIECE_COLORS[(bi ? 5 : 2) + (i % 2)], [{ k: 'top', x: -W, y: 0, en: 'tier seam', g: 0.71 }, { k: 'sideR', x: W, y: 0, en: 'side seam' }, { k: 'hem', x: W, y: h, en: 'hem' }, { k: 'sideL', x: -W, y: h, en: 'side seam' }],
+            { ...onFold, placement: place(bi ? 'hips-back' : 'hips-front', { dv: r2((P.piece.placement.dv || 0) - (bb.y1 - bb.y0)), offset: i === 2 ? 10 : 19 }) });       // (put on further out, as it is that much wider)
+          pieces.push(T.piece); sew(ref(T, 'top'), ref(P, 'hem'), true); return T;
+        });
+        sew(ref(row[0], 'sideR'), ref(row[1], 'sideL')); sew(ref(row[0], 'sideL'), ref(row[1], 'sideR'));
+        up = row;
+      }
     }
     if (frilled(d) && F.piece) {
       // a frill: a strip half as long again as the hem, gathered onto it

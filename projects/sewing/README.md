@@ -35,7 +35,7 @@ npx http-server ..   # then open /sewing/
 **Design** (a tab on a phone, a button in the top bar on a wider screen) builds a garment from prebuilt
 elements, each shown as a small flat sketch: a top (fitted, relaxed or a corset), its shaping, collar, neckline, sleeves and length
 (cropped to a knee-length shift dress), a skirt (straight, A-line, a quarter, half or full circle, six panels, eight
-gores, gathered, a hip yoke with a gathered panel, godets, a wrap or a tulip), its length and hem, trousers, and how the waist
+gores, gathered, three tiers, a hip yoke with a gathered panel, godets, a wrap or a tulip), its length and hem, trousers, and how the waist
 is finished. The choices are split the way the pattern books split them: a sleeve, for instance, is a length, a head,
 a fullness and a hem or cuff, each chosen on its own. The drafts follow Winifred Aldrich, *Metric Pattern Cutting for Women's Wear* (6th edition), and live in
 `src/blocks.js` with the book's point numbers in the comments:
@@ -113,6 +113,8 @@ over the shoulder to the top of the back seam, where a short edge is marked off 
 - **Hood** (a collar): one piece with its fold down the back of the head, the top edge sewn together from the fold to
   the face, and the lower edge, at least 54 cm, eased onto the neckline. It is put on round the head (a placement
   point of its own, *Head*).
+- **Three tiers**: a gathered skirt a third as long, and two more tiers, each a strip 1.4 times as long as the hem
+  above it and gathered onto that hem.
 - **Tulip** skirt: a wrap whose two fronts curve away from the waist to the hem.
 - **Collars**: stand, mandarin (open at the centre front) and funnel, each a straight band the length of the
   neckline, and **Peter Pan**: a flat ring whose inner edge is the neckline, open at the centre front, which lies on
