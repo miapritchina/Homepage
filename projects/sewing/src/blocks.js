@@ -83,7 +83,7 @@ function through(list, i0, i1) {
 
 // ---------- bodice (pp. 62-64, 77, 79, 84) ----------
 
-const NECK_WIDE = { round: 0, scoop: 4, v: 1.5, square: 3, boat: 8, sweetheart: 4 };
+const NECK_WIDE = { cowl: 5, round: 0, scoop: 4, v: 1.5, square: 3, boat: 8, sweetheart: 4 };
 const NECK_DEEP = { round: 0, scoop: 9, v: 11, square: 6.5, boat: -3.5, sweetheart: 8.5 };
 
 /**
@@ -114,17 +114,29 @@ export function bodice(m0, opt = {}) {
   const kb = 2.5 / Math.SQRT2, kf = (easy ? 2.25 : 2) / Math.SQRT2;
   const Db = [x14 + kb, y2 - kb], Df = [x22 + kf, y2 - kf];
   // armscye curves, each from the underarm up to the shoulder
-  const backArm = [[[sideB, y2], meet([sideB, y2], [1, 0], Db, [1, 1]), Db], [Db, meet(Db, [1, 1], b16, [0, 1]), b16], [b16, [x14, lerp(b16[1], b11[1], 0.55)], b11]];
-  const frontArm = [[[sideF, y2], meet([sideF, y2], [1, 0], Df, [1, 1]), Df], [Df, meet(Df, [1, 1], f31, [0, 1]), f31], [f31, [x22, lerp(f31[1], f30[1], 0.6)], f30]];
+  let backArm = [[[sideB, y2], meet([sideB, y2], [1, 0], Db, [1, 1]), Db], [Db, meet(Db, [1, 1], b16, [0, 1]), b16], [b16, [x14, lerp(b16[1], b11[1], 0.55)], b11]];
+  let frontArm = [[[sideF, y2], meet([sideF, y2], [1, 0], Df, [1, 1]), Df], [Df, meet(Df, [1, 1], f31, [0, 1]), f31], [f31, [x22, lerp(f31[1], f30[1], 0.6)], f30]];
+  // opt.dropSh: a dropped shoulder. The shoulder seam runs on that far down the arm, the underarm is lowered, and the
+  // armscye between them is one shallow curve; the sleeve head is that much flatter.
+  const dropSh = opt.dropSh && !opt.raglan && !opt.kimono ? opt.dropSh : 0;
+  if (dropSh) {
+    const sub = (p0, c, p1, t0, t1) => { const B = (u, v) => [0, 1].map(i => (1 - u) * (1 - v) * p0[i] + (u * (1 - v) + v * (1 - u)) * c[i] + u * v * p1[i]); return [B(t0, t0), B(t0, t1), B(t1, t1)]; };
+    const flat = (tip, neck, sx) => {
+      const dx = tip[0] - neck[0], dy = tip[1] - neck[1], l = Math.hypot(dx, dy) || 1; tip[0] += dx / l * dropSh; tip[1] += dy / l * dropSh;
+      const U = [sx, y2 + 2.5], C = [Math.min(sx, tip[0]) - 2.5, (U[1] + tip[1]) / 2];
+      return [sub(U, C, tip, 0, 1 / 3), sub(U, C, tip, 1 / 3, 2 / 3), sub(U, C, tip, 2 / 3, 1)];
+    };
+    frontArm = flat(f30, f27, sideF); backArm = flat(b11, [nb, 0], sideB);
+  }
   // the sleeve block needs the armscye lengths below and above its balance points
-  const H = (polyLen(sample(backArm)) + polyLen(sample(frontArm))) / 3 - 0.5;
+  const H = Math.max(5, (polyLen(sample(backArm)) + polyLen(sample(frontArm))) / 3 - 0.5 - dropSh * 0.9);
   const fl = lenBelow(sample(frontArm), y2 - H / 4), fu = polyLen(sample(frontArm)) - fl, bl = lenBelow(sample(backArm), y2 - H / 2), bu = polyLen(sample(backArm)) - bl;
 
   // waist shaping (p. 77): 12 cm on the half block for the book's figure, shared out in proportion for any other
   // (opt.close, for a corset: 2 cm of ease round the waist instead of 6)
-  const need = Math.max(0, half - (m.waist / 2 + (opt.close ? 1 : 3))), f = easy ? 0 : Math.min(opt.close ? 1.6 : 1.25, need / 12);
+  const need = Math.max(0, half - (m.waist / 2 + (opt.close ? 1 : 3))), f = easy || opt.trapeze ? 0 : Math.min(opt.close ? 1.6 : 1.25, need / 12);
   // opt.shape: 'darts' (bust and waist darts), 'bust' (no waist darts), 'princess' (seams from the shoulder through the bust point)
-  const shape = easy ? 'darts' : opt.raglan || opt.kimono ? (opt.shape === 'bust' ? 'bust' : 'darts') : opt.shape || 'darts', wd = shape === 'bust' ? 0 : 1;
+  const shape = easy ? 'darts' : opt.raglan || opt.kimono || dropSh ? (opt.shape === 'bust' ? 'bust' : 'darts') : opt.shape || 'darts', wd = shape === 'bust' ? 0 : 1;
   const wDartB = 3.5 * f * wd, wDartF = 4.5 * f * wd, inB = 1.5 * f, inF = 2.5 * f;
   // the hip line must hold half the hip plus 2.5 cm
   const hipAdd = Math.max(0, (m.hip / 2 + 2.5 - half) / 2);
@@ -137,6 +149,8 @@ export function bodice(m0, opt = {}) {
   function side(isBack) {
     const sx = isBack ? sideB : sideF, inn = isBack ? inB : inF, pts = [];
     const waist = [sx - inn, y5];
+    // opt.trapeze: the side seam runs straight out from the underarm to a wide hem
+    if (opt.trapeze && hemY > y5 + 0.01) return [{ x: sx + (hemY - y2) * 0.2, y: hemY, k: 'hem', en: 'hem' }];
     if (hemY <= y5 + 0.01) {
       const t = (hemY - y2) / (y5 - y2);
       pts.push({ x: lerp(sx, waist[0], t), y: hemY, k: 'hem', en: 'hem' });
@@ -233,6 +247,15 @@ export function bodice(m0, opt = {}) {
     if (key && opt.bust.gathers) gathered = { key, w };
   }
 
+  // opt.cowl: the whole front is swung out about the centre of its hem, and the neckline drawn in a shallow curve from the
+  // neck point to the fold. The wedge of cloth this adds down the centre front falls in folds below the neck.
+  if (opt.cowl && !opt.raglan && !opt.kimono && !opt.cami && !opt.lap && shape !== 'princess' && !(opt.bust && opt.bust.at === 'neck')) {
+    const iSh = front.findIndex(q => q.k === 'sh'), o = [0, front[front.length - 1].y], th = Math.atan(8 / Math.max(20, o[1] - front[iSh].y));
+    for (let i = iSh; i < front.length - 1; i++) { const q = front[i]; [q.x, q.y] = rot([q.x, q.y], o, th); if (q.c) { const c = []; for (let k = 0; k < q.c.length; k += 2) c.push(...rot([q.c[k], q.c[k + 1]], o, th)); q.c = c; } }
+    if (wdF?.cut) wdF.cut = wdF.cut.map(q => rot(q, o, th));
+    front.splice(0, iSh, { x: 0, y: front[iSh].y + 9, smooth: true, c: [front[iSh].x * 0.5, front[iSh].y + 9], k: 'neck', en: 'neckline' });
+  }
+
   // ----- back -----
   const dirB = [b11[0] - nb, b11[1]], slB = Math.hypot(dirB[0], dirB[1]), nwB = Math.min(wide, slB - 3), neckB = [nb + dirB[0] / slB * nwB, dirB[1] / slB * nwB];
   const ndB = Math.max(neckB[1] + 1, y1 + (neckKind === 'boat' ? 0.5 : neckKind === 'scoop' ? 2 : 0));
@@ -242,9 +265,9 @@ export function bodice(m0, opt = {}) {
     { x: 0, y: ndB, smooth: true, c: [neckB[0] * 0.75, ndB], k: 'neck', en: 'neckline' },
     { x: neckB[0], y: neckB[1], k: 'sh', en: 'shoulder' },
     { x: b11[0], y: b11[1], k: 'arm', en: 'armhole', c: backArm[2][1] },
-    { x: b16[0], y: b16[1], smooth: true, c: backArm[1][1] },
-    { x: Db[0], y: Db[1], smooth: true, c: backArm[0][1] },
-    { x: sideB, y: y2, k: 'side', en: 'side seam' },
+    { x: backArm[2][0][0], y: backArm[2][0][1], smooth: true, c: backArm[1][1] },
+    { x: backArm[1][0][0], y: backArm[1][0][1], smooth: true, c: backArm[0][1] },
+    { x: backArm[0][0][0], y: backArm[0][0][1], k: 'side', en: 'side seam' },
     ...sidePtsB.map(p => ({ ...p })),
     ...(wdB?.open || []),
     { x: 0, y: hemY, smooth: true },
@@ -295,12 +318,12 @@ export function bodice(m0, opt = {}) {
   } else if (opt.kimono) {
     // Kimono: the sleeve is cut in one with the bodice. The overarm seam carries on from the shoulder, the underarm seam
     // runs from the wrist to a lowered underarm and curves into the side seam. The bust dart is left unsewn: it opens into the underarm, as ease.
-    const { below, half: wH } = opt.kimono;
+    const { below, half: wH, deep = 3 } = opt.kimono;      // deep: how far down the side seam the underarm is (dolman, batwing)
     let underLen = null;
     const build = (list, sidePts, under, wdOpen) => {
       const iSh = list.findIndex(q => q.k === 'sh'), N = list[iSh], T = list[iSh + 1], l = Math.hypot(T.x - N.x, T.y - N.y), nx = sidePts[0];
       let dx = (T.x - N.x) / l, dy = (T.y - N.y) / l;
-      const s1 = Math.hypot(nx.x - under[0], nx.y - under[1]) || 1, U = [under[0] + (nx.x - under[0]) / s1 * 3, under[1] + (nx.y - under[1]) / s1 * 3];
+      const s1 = Math.hypot(nx.x - under[0], nx.y - under[1]) || 1, dp = Math.max(1, Math.min(deep, s1 - 1.5, y5 - y2 - 1)), U = [under[0] + (nx.x - under[0]) / s1 * dp, under[1] + (nx.y - under[1]) / s1 * dp];
       const wrist = () => { const WT = [T.x + dx * (H + below), T.y + dy * (H + below)]; return [WT, [WT[0] - dy * wH, WT[1] + dx * wH]]; };
       // The front shoulder has turned with the bust dart, so its sleeve would hang at another angle and its underarm seam would
       // not match the back's: the front sleeve is swung about the shoulder point until the two seams are the same length.
@@ -373,7 +396,7 @@ export function bodice(m0, opt = {}) {
     through(sb, sb.findIndex(q => q.k === 'pr'), sb.length);
     return { panels: { cf: whole(cf), sf: s => ring(sf, s), cb: whole(cb), sb: s => ring(sb, s) }, armhole: { fu, fl, bu, bl, H }, hem, m };
   }
-  return { front: finish(front, wdF), back: finish(back, wdB), armhole: { fu, fl, bu, bl, H }, hem, raglan, kimono, gathered, cami, fronts, m };
+  return { front: finish(front, wdF), back: finish(back, wdB), armhole: { fu, fl, bu, bl, H, drop: dropSh }, hem, raglan, kimono, gathered, cami, fronts, m };
 }
 
 // ---------- one-piece sleeve (p. 70) ----------
@@ -513,18 +536,20 @@ export function trousers(m0, opt = {}) {
   const a5 = m.hip / 12 + 1.5, fk = m.hip / 16 + 0.5, spare = (m.hip - waist) / 4;
   function leg(isBack) {
     const add = isBack ? 1 : 0, cx = isBack ? -0.75 * a5 : -a5;                       // the centre line: 5-6-7, or 16-17-18 on the back
-    const hipX = cx + m.hip / 4 + (isBack ? 1.5 : 0.5), forkX = isBack ? -a5 - fk - (fk / 2 + 0.5) : -a5 - fk, forkY = R + (isBack ? 0.5 : 0);
+    const pl = !isBack && opt.pleat && !opt.easy ? 4 : 0, hipX = cx + m.hip / 4 + (isBack ? 1.5 : 0.5) + pl / 2, forkX = isBack ? -a5 - fk - (fk / 2 + 0.5) : -a5 - fk, forkY = R + (isBack ? 0.5 : 0);
     const kn = kw / 2 - 0.5 + 0.8 + add, bt = bw / 2 - 0.5 + add;                     // half widths at the knee and the hem
     // the leg seams as lines through the hip (or fork), the knee and the hem; a short leg is cut across them
     const at = (pts, y) => { for (let i = 1; i < pts.length; i++) if (y <= pts[i][1] || i === pts.length - 1) return lerp(pts[i - 1][0], pts[i][0], (y - pts[i - 1][1]) / (pts[i][1] - pts[i - 1][1] || 1)); };
     const sideLine = [[hipX, hd], [kn, yK], [bt, full]], inLine = [[forkX, forkY], [-kn, yK], [-bt, full]];
     const dartW = opt.easy ? 0 : Math.max(0, Math.min(isBack ? 3.5 : 2, spare * (isBack ? 0.55 : 0.35))), W0 = isBack ? [cx + 2, -2] : [cx + 1, 0];
-    let W1, darts = [];
+    let W1, darts = [], gW = 0;
     if (opt.easy) { W0[0] = cx; W1 = [hipX, 0]; }
     else {
-      const L = waist / 4 + 0.5 + dartW; W1 = [W0[0] + Math.sqrt(Math.max(1, L * L - W0[1] * W0[1])), 0];
+      const L = waist / 4 + 0.5 + dartW + pl; W1 = [W0[0] + Math.sqrt(Math.max(1, L * L - W0[1] * W0[1])), 0];
       if (W1[0] > hipX) W1[0] = hipX;
-      if (dartW > 0.5) {
+      // opt.pleat: the front is cut wider, and the extra, with the dart, is folded into the waist
+      if (pl) gW = (waist / 4 + 0.5) / Math.hypot(W1[0] - W0[0], W1[1] - W0[1]);
+      else if (dartW > 0.5) {
         const wl = Math.hypot(W1[0] - W0[0], W1[1] - W0[1]), ux = (W1[0] - W0[0]) / wl, uy = (W1[1] - W0[1]) / wl, mid = isBack ? wl / 2 : Math.max(dartW, Math.min(wl - dartW, -W0[0] / ux)), dl = Math.min(isBack ? 12 : 10, hd - 2);
         darts = [{ x: W0[0] + ux * (mid - dartW / 2), y: W0[1] + uy * (mid - dartW / 2), dart: 1 }, { x: W0[0] + ux * mid - uy * dl, y: W0[1] + uy * mid + ux * dl, dart: 2 }, { x: W0[0] + ux * (mid + dartW / 2), y: W0[1] + uy * (mid + dartW / 2), dart: 3 }];
       }
@@ -532,7 +557,7 @@ export function trousers(m0, opt = {}) {
     const short = len < yK - 2, sdx = hipX - W1[0], sL = Math.hypot(sdx, hd) || 1;
     const midIn = [(forkX - kn) / 2 + (isBack ? 1.25 : 0.75) * 2, (forkY + yK) / 2];
     return [
-      { x: W0[0], y: W0[1], k: 'waist', en: 'waist', hd: 1, ...(opt.easy ? { g: r2((waist / 4 + 0.5) / (hipX - cx)) } : {}) },
+      { x: W0[0], y: W0[1], k: 'waist', en: 'waist', hd: 1, ...(opt.easy ? { g: r2((waist / 4 + 0.5) / (hipX - cx)) } : gW ? { g: r2(gW) } : {}) },
       ...darts,
       { x: W1[0], y: W1[1], k: 'side', en: 'side seam', c: [(W1[0] + hipX) / 2 + hd / sL * 0.6, hd / 2 - sdx / sL * 0.6] },
       { x: hipX, y: hd, smooth: true },

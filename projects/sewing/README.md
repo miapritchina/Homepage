@@ -35,12 +35,12 @@ npx http-server ..   # then open /sewing/
 **Design** (a tab on a phone, a button in the top bar on a wider screen) builds a garment from prebuilt
 elements, each shown as a small flat sketch: a top (fitted, relaxed or a corset), its shaping, collar, neckline, sleeves and length
 (cropped to a knee-length shift dress), a skirt (straight, A-line, a quarter, half or full circle, six panels, eight
-gores, gathered, a hip yoke with a gathered panel, godets, or a wrap), its length and hem, trousers, and how the waist
+gores, gathered, a hip yoke with a gathered panel, godets, a wrap or a tulip), its length and hem, trousers, and how the waist
 is finished. The choices are split the way the pattern books split them: a sleeve, for instance, is a length, a head,
 a fullness and a hem or cuff, each chosen on its own. The drafts follow Winifred Aldrich, *Metric Pattern Cutting for Women's Wear* (6th edition), and live in
 `src/blocks.js` with the book's point numbers in the comments:
 
-**Start from** at the top of the list holds named garments (shirt, T-shirt, slip, empire dress, jeans, culottes…):
+**Start from** at the top of the list holds named garments (shirt, T-shirt, slip, empire dress, trapeze dress, batwing top, jeans, jumpsuit, culottes…):
 each sets several choices at once, and every choice can then be changed.
 
 A garment drafted here remembers its design. Opening **Design** again shows that design; change a part (the sleeve,
@@ -70,7 +70,9 @@ over the shoulder to the top of the back seam, where a short edge is marked off 
   strip half as long again as the hem, gathered onto it.
 - **Trousers**: the trouser block (pp. 44-46), a front and a back for each leg drawn about the crease line, with the
   leg shapes of p. 48 (straight, tapered, bootcut, wide) and flared culottes as a very wide leg. Lengths: shorts,
-  knee, cropped, full. *On the hips* cuts the top 6 cm lower. Trousers are not joined to a top.
+  knee, cropped, full. *On the hips* cuts the top 6 cm lower. *Joined to the top* (offered with a top that ends at
+  the waist) sews the trousers to its hem: a jumpsuit. *Pleated* cuts the front 4 cm wider and folds that, with the
+  dart, into the waist. *Gathered into a cuff* draws each hem into a 6 cm cuff and cuts the leg that much shorter.
 - **Waist finish**, for trousers and for a skirt that is not sewn to a top: a faced waist (nothing added), a
   **straight waistband** opening at the left side, a **shaped waistband** cut as a curved front and back, or
   **elasticated**: no darts, the waist as wide as the hips and gathered onto a band the length of the waist.
@@ -82,7 +84,7 @@ over the shoulder to the top of the back seam, where a short edge is marked off 
   neckline or waist it can be **gathers** instead of a dart (p. 91): the edge is that much longer and is drawn in.
 - **Sleeves** are chosen in parts. *Length*: cap to long. *Head*: plain or gathered. *Fullness*: straight, flared,
   very full, **lantern** (two sections, widest at the seam between them, p. 130) or a **flared lower section** (p. 129).
-  *Hem and cuff*: plain, gathered, a narrow cuff or a wide one. So a bishop sleeve is long, flared, with a narrow
+  *Hem and cuff*: plain, gathered, a narrow cuff, a wide one, or a gathered frill. So a bishop sleeve is long, flared, with a narrow
   cuff; a puff sleeve is short, gathered at the head, flared, with a gathered hem. Designs saved with the old sleeve
   names open as the same sleeve.
 - **Camisole** and **V camisole** are necklines of a fitted or relaxed top: no shoulders, the front cut across above
@@ -97,7 +99,16 @@ over the shoulder to the top of the back seam, where a short edge is marked off 
 - **Shirt collar**: a stand open at the centre front with a fall sewn to its top edge.
 - **Sleeve cut**: set-in, **raglan** (the shoulder above a line from the neck to the balance point of the armscye
   goes to the sleeve, which gets a shoulder dart), or **kimono** (sleeve and bodice in one piece, the bust dart left
-  unsewn as ease). Cuffs fit set-in and raglan sleeves.
+  unsewn as ease). **Dolman** and **batwing** are kimono sleeves whose underarm seam meets the side seam 10 cm down,
+  or at the waist. **Dropped shoulder** carries the shoulder seam 5 cm down the arm, lowers the underarm and flattens
+  the sleeve head to match. Cuffs fit set-in, dropped and raglan sleeves.
+- **Cowl** neckline: the front is swung out about the centre of its hem and the neckline drawn in a shallow curve to
+  the fold, so the extra cloth down the centre front falls in folds. For a fitted or relaxed top with no front opening.
+- **Side seams** *flared out* (hip length and longer): no waist shaping, the side seam straight from the underarm to
+  a wide hem. On a shift dress this is a trapeze dress.
+- **Midriff band**, with the under-the-bust length: a band from that seam down to the waist, to which a skirt is sewn.
+- **Top hem**, on a top with no skirt sewn to it: plain, gathered into a 5 cm band four fifths its length, or a frill.
+- **Tulip** skirt: a wrap whose two fronts curve away from the waist to the hem.
 - **Collars**: stand, mandarin (open at the centre front) and funnel, each a straight band the length of the
   neckline, and **Peter Pan**: a flat ring whose inner edge is the neckline, open at the centre front, which lies on
   the shoulders. A collar sets the neckline to round.
