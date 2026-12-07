@@ -40,6 +40,9 @@ is finished. The choices are split the way the pattern books split them: a sleev
 a fullness and a hem or cuff, each chosen on its own. The drafts follow Winifred Aldrich, *Metric Pattern Cutting for Women's Wear* (6th edition), and live in
 `src/blocks.js` with the book's point numbers in the comments:
 
+**Start from** at the top of the list holds named garments (shirt, T-shirt, slip, empire dress, jeans, culottes…):
+each sets several choices at once, and every choice can then be changed.
+
 A garment drafted here remembers its design. Opening **Design** again shows that design; change a part (the sleeve,
 say) and **Update garment** redrafts only the pieces that part changes. The line above the button names them. Every
 other piece stays as it is on the table, with whatever was done to it by hand, its colour and its seams; the new
@@ -61,7 +64,7 @@ over the shoulder to the top of the back seam, where a short edge is marked off 
   open the hem (p. 34). **Gathered** and the **circular skirts** follow p. 172: a quarter, a half or a whole circle,
   cut as a front and a back. The half and the whole circle are put on flat round the waist and fall from there, so
   drape them in the T-pose, or they land on the hands.
-- **Six panels** hang straight and **eight gores** flare; every gore is the same, an equal share of the waist and the
+- **Six panels** hang straight, **four** and **eight gores** flare; every gore is the same, an equal share of the waist and the
   hip, shaped over the hip at both sides. Calico's own simple draft, not the book's panel lines.
 - **Peplum** is a skirt length: any skirt cut 16 cm long and sewn to the hem of the top. A **frill** on the hem is a
   strip half as long again as the hem, gathered onto it.

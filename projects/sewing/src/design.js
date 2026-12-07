@@ -53,7 +53,7 @@ export const DESIGN_OPTIONS = [
   { key: 'full', label: 'Sleeve fullness', show: shaped, options: [['straight', 'Straight'], ['flared', 'Flared'], ['full', 'Very full'], ['lantern', 'Lantern'], ['lower', 'Flared lower section']] },
   { key: 'cuff', label: 'Sleeve hem and cuff', show: shaped, options: [['none', 'Plain hem'], ['elastic', 'Gathered hem'], ['narrow', 'Narrow cuff'], ['wide', 'Wide cuff']] },
   { key: 'toplen', label: 'Top length', show: hasTop, options: [['crop', 'Cropped'], ['empire', 'Under the bust'], ['waist', 'To the waist'], ['hip', 'To the hip'], ['tunic', 'Tunic'], ['dress', 'Shift dress']] },
-  { key: 'skirt', label: 'Skirt', options: [['none', 'No skirt'], ['straight', 'Straight'], ['aline', 'A-line'], ['flared', 'Quarter circle'], ['half', 'Half circle'], ['circle', 'Full circle'], ['panel', 'Six panels'], ['gored', 'Eight gores'], ['gathered', 'Gathered'], ['yoke', 'Yoke and gathers'], ['godet', 'Godets'], ['wrap', 'Wrap']] },
+  { key: 'skirt', label: 'Skirt', options: [['none', 'No skirt'], ['straight', 'Straight'], ['aline', 'A-line'], ['flared', 'Quarter circle'], ['half', 'Half circle'], ['circle', 'Full circle'], ['gore4', 'Four gores'], ['panel', 'Six panels'], ['gored', 'Eight gores'], ['gathered', 'Gathered'], ['yoke', 'Yoke and gathers'], ['godet', 'Godets'], ['wrap', 'Wrap']] },
   { key: 'skirtlen', label: 'Skirt length', needs: 'skirt', options: [['peplum', 'Peplum', d => d.top !== 'none' && (strapless(d) || ['waist', 'hip'].includes(d.toplen))], ['mini', 'Mini'], ['knee', 'Knee'], ['midi', 'Midi'], ['maxi', 'Maxi']] },
   { key: 'hem', label: 'Skirt hem', show: d => FRILLED.includes(d.skirt) && d.skirtlen !== 'peplum', options: [['plain', 'Plain'], ['frill', 'Frill']] },
   { key: 'legs', label: 'Trousers', options: [['none', 'No trousers'], ['straight', 'Straight'], ['tapered', 'Tapered'], ['bootcut', 'Bootcut'], ['wide', 'Wide'], ['culottes', 'Flared culottes']] },
@@ -62,6 +62,30 @@ export const DESIGN_OPTIONS = [
   { key: 'waistband', label: 'Waist finish', show: banded, options: [['none', 'Faced waist'], ['band', 'Straight waistband'], ['shaped', 'Shaped waistband'], ['elastic', 'Elasticated']] },
 ];
 export const DEFAULT_DESIGN = { top: 'fitted', shape: 'darts', collar: 'none', neck: 'round', strap: 'none', sleeve: 'short', cut: 'setin', head: 'plain', full: 'straight', cuff: 'none', toplen: 'waist', skirt: 'aline', skirtlen: 'knee', bustdart: 'side', bustas: 'dart', hem: 'plain', legs: 'none', leglen: 'full', rise: 'natural', waistband: 'none', opening: 'none', yoke: 'none' };
+/** Named garments from the books, each a set of choices to start from. What a preset does not name is the default. */
+const NO = { skirt: 'none' };
+export const DESIGN_PRESETS = [
+  ['Basic blouse', { ...NO, top: 'fitted', sleeve: 'long', cuff: 'narrow', toplen: 'hip', opening: 'button', collar: 'shirt' }],
+  ['Shirt', { ...NO, top: 'relaxed', sleeve: 'long', cuff: 'narrow', toplen: 'hip', opening: 'button', collar: 'shirt', yoke: 'back' }],
+  ['T-shirt', { ...NO, top: 'relaxed', sleeve: 'short', toplen: 'hip' }],
+  ['Cap-sleeved tee', { ...NO, top: 'relaxed', sleeve: 'cap', toplen: 'hip', neck: 'scoop' }],
+  ['Tunic', { ...NO, top: 'relaxed', sleeve: 'three', toplen: 'tunic', neck: 'boat' }],
+  ['Camisole', { ...NO, top: 'fitted', shape: 'bust', neck: 'cami', strap: 'spaghetti', toplen: 'hip' }],
+  ['Slip', { ...NO, top: 'fitted', shape: 'bust', neck: 'camiv', strap: 'spaghetti', toplen: 'dress' }],
+  ['Shift dress', { ...NO, top: 'fitted', sleeve: 'none', toplen: 'dress' }],
+  ['T-shirt dress', { ...NO, top: 'relaxed', sleeve: 'short', toplen: 'dress' }],
+  ['Empire dress', { top: 'fitted', sleeve: 'short', toplen: 'empire', neck: 'scoop', skirt: 'gathered', skirtlen: 'midi' }],
+  ['Waisted dress', { top: 'fitted', sleeve: 'short', toplen: 'waist', skirt: 'aline', skirtlen: 'knee' }],
+  ['Strap dress', { top: 'corset', neck: 'strapless', strap: 'wide', skirt: 'flared', skirtlen: 'knee' }],
+  ['Peplum top', { top: 'fitted', sleeve: 'short', toplen: 'waist', skirt: 'flared', skirtlen: 'peplum' }],
+  ['Circular skirt', { top: 'none', skirt: 'circle', skirtlen: 'knee', waistband: 'band' }],
+  ['Gored skirt', { top: 'none', skirt: 'gored', skirtlen: 'midi', waistband: 'band' }],
+  ['Trousers', { ...NO, top: 'none', legs: 'straight', waistband: 'band' }],
+  ['Jeans', { ...NO, top: 'none', legs: 'tapered', rise: 'hip', waistband: 'shaped' }],
+  ['Pull-on trousers', { ...NO, top: 'none', legs: 'wide', waistband: 'elastic' }],
+  ['Culottes', { ...NO, top: 'none', legs: 'culottes', leglen: 'knee', waistband: 'band' }],
+  ['Shorts', { ...NO, top: 'none', legs: 'straight', leglen: 'shorts', waistband: 'elastic' }],
+];
 /** Whether a group of options applies to a design. */
 export const shown = (g, d) => (g.show ? g.show(d) : !g.needs || d[g.needs] !== 'none');
 export function validDesign(d) {
@@ -83,7 +107,7 @@ export function designName(d) {
   const sl = !shaped(d) ? len : d.full === 'lantern' ? `${len} lantern` : d.full === 'lower' ? `${len} flounced` : look === 'bishop' && d.sleeve === 'long' ? 'bishop' : look === 'puff' ? `${len} puff` : look === 'flutter' ? `${len} flutter` : look === 'head' ? `${len} gathered` : d.full !== 'straight' ? `${len} flared` : len;
   const neck = d.collar !== 'none' ? `${lab('collar', d.collar).toLowerCase().replace(/ collar$/, '')}-collar` : `${lab('neck', d.neck).replace(/-neck$/, '')} neck`;
   const top = d.top === 'none' ? '' : camiOn(d) ? `${d.neck === 'camiv' ? 'V-neck ' : ''}${{ dress: 'slip dress', tunic: 'long camisole', empire: 'bra top' }[d.toplen] || 'camisole'}${d.strap === 'wide' ? ' with wide straps' : ''}` : strapless(d) ? (d.strap === 'spaghetti' ? 'Corset with spaghetti straps' : d.strap === 'wide' ? 'Corset with wide straps' : 'Strapless corset') : `${isPrincess(d) && d.top !== 'corset' ? 'princess-seam ' : ''}${neck} ${d.sleeve === 'none' ? 'sleeveless' : sl + '-sleeve'} ${what}${cuffOn(d) ? (d.cuff === 'wide' ? ' with wide cuffs' : ' with cuffs') : ''}`.replace(/(\S+-sleeve)/, d.sleeve !== 'none' && d.cut !== 'setin' ? `${d.cut} $1` : '$1');
-  const kindS = { yoke: 'yoked', gathered: 'gathered', godet: 'godet', wrap: 'wrap', flared: 'flared', half: 'half-circle', circle: 'circle', panel: 'panelled', gored: 'gored' }[d.skirt] || lab('skirt', d.skirt).toLowerCase();
+  const kindS = { yoke: 'yoked', gathered: 'gathered', godet: 'godet', wrap: 'wrap', flared: 'flared', half: 'half-circle', circle: 'circle', panel: 'panelled', gored: 'gored', gore4: 'four-gore' }[d.skirt] || lab('skirt', d.skirt).toLowerCase();
   const el = banded(d) && d.waistband === 'elastic' ? 'elastic-waist ' : '';
   const skirt = d.skirt === 'none' ? '' : d.skirtlen === 'peplum' ? `${kindS} peplum` : `${lab('skirtlen', d.skirtlen).toLowerCase()} ${d.legs === 'none' ? el : ''}${kindS} skirt${frilled(d) ? ' with a frill' : ''}`;
   const legs = d.legs === 'none' ? '' : el + (d.leglen === 'shorts' ? `${d.legs === 'culottes' ? 'flared' : d.legs} shorts` : `${{ knee: 'knee-length ', crop: 'cropped ', full: '' }[d.leglen]}${d.legs === 'culottes' ? 'culottes' : d.legs + ' trousers'}`) + (d.rise === 'hip' ? ' on the hips' : '');
@@ -181,8 +205,9 @@ function skirtHalf(d) {
     lines.push(`M${f(hx - 3)} ${f(y1 + 1.2)}L16.5 ${f(g0)}`, `M11 ${f(y1 + 1.4)}L9.6 ${f(g0)}L8.2 ${f(y1 + 1.4)}`);
   }
   else if (k === 'straight' || k === 'panel') { hx = 16.5; side = `C17.5 ${WAIST + 7} 17.5 ${WAIST + 16} ${hx} ${y1}`; if (k === 'panel') lines.push(`M5.4 ${WAIST}Q6.4 ${WAIST + 14} 6 ${f(y1 + 1.2)}`); }
-  else if (k === 'aline' || k === 'wrap' || k === 'gored') {
+  else if (k === 'aline' || k === 'wrap' || k === 'gored' || k === 'gore4') {
     hx = 17 + len * (k === 'gored' ? 0.32 : 0.2); side = `C17 ${WAIST + 6} ${f(17.5 + len * 0.05)} ${WAIST + 16} ${f(hx)} ${y1}`;
+    if (k === 'gore4') lines.push(`M0 ${WAIST}L0 ${f(y1 + 1.6)}`);
     if (k === 'gored') lines.push(`M0 ${WAIST}L0 ${f(y1 + 1.6)}`, `M7 ${WAIST}Q8.6 ${WAIST + 14} ${f(hx * 0.52)} ${f(y1 + 1.3)}`);
   }
   else if (RINGS[k]) {
@@ -493,7 +518,7 @@ function ringPanel(q, len, al) {
  * listed from the piece's left to its right, as the hems of a top are.
  */
 function draftGores(d, m, fromF, fromB) {
-  const n = d.skirt === 'panel' ? 3 : 4, flare = d.skirt === 'panel' ? 0.03 : 0.16, out = { pieces: [], join: [], waistF: [], waistB: [] }, rows = [];
+  const n = { panel: 3, gore4: 2 }[d.skirt] || 4, flare = { panel: 0.03, gore4: 0.2 }[d.skirt] || 0.16, out = { pieces: [], join: [], waistF: [], waistB: [] }, rows = [];
   for (const back of [false, true]) {
     const from = back ? fromB : fromF, drop = from ? from.drop : 0, len = skirtLength(d, m, drop), hy = from ? 0 : m.waistToHip;
     const w0 = from ? from.q * 2 / n : (m.waist + 2) / (2 * n), w1 = from ? w0 : (m.hip + 4) / (2 * n), w2 = w1 + (len - hy) * flare * 2, step = Math.max(w1, (m.hip + 4) / (2 * n)), row = [];
@@ -621,7 +646,7 @@ export function draftDesign(d, m) {
     const fromF = elastic ? { q: qe, drop: 0 } : low ? { q: qF, drop } : null, fromB = elastic ? { q: qe, drop: 0 } : low ? { q: qB, drop } : null;
     const wrap = d.skirt === 'wrap', dk = wrap ? { ...d, skirt: 'aline' } : d, mine = [];
     let waistF, waistB, F = {}, B = {};
-    if (d.skirt === 'panel' || d.skirt === 'gored') {
+    if (['panel', 'gored', 'gore4'].includes(d.skirt)) {
       const G = draftGores(d, m, fromF, fromB);
       pieces.push(...G.pieces); mine.push(...G.pieces); for (const [a, b] of G.join) sew(a, b);
       waistF = G.waistF; waistB = G.waistB;

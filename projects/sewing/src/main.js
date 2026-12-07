@@ -5,7 +5,7 @@ import { FIELDS, MIA, POSES, STANDARD, statureOf, withStature } from './body.js'
 import { FABRICS, fabricKey } from './cloth.js';
 import { PIECE_COLORS, SEAM_COLORS, STARTERS, bounds, cutSeams, dartSeams, edgeAt, edgeById, edges, exampleDress, mirrored, onFabric, rings, seamSides, tidy, uid } from './pattern.js';
 import { importSvg, scalePieces } from './svgimport.js';
-import { DESIGN_OPTIONS, designName, draftDesign, redraft, shown, sketch, thumb, validDesign } from './design.js';
+import { DESIGN_OPTIONS, DESIGN_PRESETS, designName, draftDesign, redraft, shown, sketch, thumb, validDesign } from './design.js';
 import { patternPdf } from './printpdf.js';
 import { blendCorner, cutPiece, dartInfo, dartStart, gluePieces, guarded, nearestOnRing, onFoldLine, pivotDart, cornerAt, cutMate, diamond, keepLengths, mirrorCut, reflected, setDart, spreadMany, syncCut, syncFold, syncTwin, tangled, trueDart } from './surgery.js';
 import { autosave, store } from './store.js';
@@ -1385,14 +1385,15 @@ function renderDesign() {
   $('design-sketch').innerHTML = sketch(design, { figure: true });
   $('design-name').textContent = designName(design).replace(/^./, c => c.toUpperCase());
   const box = $('design-options'), left = [...box.querySelectorAll('.cards')].map(c => c.scrollLeft), top = box.scrollTop;
-  box.innerHTML = DESIGN_OPTIONS.filter(g => shown(g, design)).map(g =>
+  box.innerHTML = `<h3>Start from</h3><div class="cards" data-key="preset">${DESIGN_PRESETS.map(([label, d], i) => `<button class="card" data-v="${i}"><svg viewBox="-40 -10 80 136" aria-hidden="true">${sketch(validDesign(d))}</svg>${label}</button>`).join('')}</div>` + DESIGN_OPTIONS.filter(g => shown(g, design)).map(g =>
     `<h3>${g.label}</h3><div class="cards" data-key="${g.key}">${g.options.filter(o => !o[2] || o[2](design)).map(([v, label]) => `<button class="card" data-v="${v}" aria-pressed="${design[g.key] === v}">${thumb(design, g.key, v)}${label}</button>`).join('')}</div>`).join('');
   [...box.querySelectorAll('.cards')].forEach((c, i) => { c.scrollLeft = left[i] || 0; }); box.scrollTop = top;
-  $('design-make').disabled = design.top === 'none' && design.skirt === 'none';
+  $('design-make').disabled = design.top === 'none' && design.skirt === 'none' && design.legs === 'none';
 }
 $('design-options').addEventListener('click', e => {
   const b = e.target.closest('.card'); if (!b) return;
-  design = validDesign({ ...design, [b.parentElement.dataset.key]: b.dataset.v });
+  const key = b.parentElement.dataset.key;
+  design = validDesign(key === 'preset' ? DESIGN_PRESETS[+b.dataset.v][1] : { ...design, [key]: b.dataset.v });
   try { localStorage.setItem('toile.design', JSON.stringify(design)); } catch { /* private mode */ }
   renderDesign();
 });
