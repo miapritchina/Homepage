@@ -108,6 +108,11 @@ over the shoulder to the top of the back seam, where a short edge is marked off 
   a wide hem. On a shift dress this is a trapeze dress.
 - **Midriff band**, with the under-the-bust length: a band from that seam down to the waist, to which a skirt is sewn.
 - **Top hem**, on a top with no skirt sewn to it: plain, gathered into a 5 cm band four fifths its length, or a frill.
+- **Princess seams from the armhole**: the same panels, with the seams starting where the armscye turns into its
+  shoulder part instead of in the shoulder; each armhole is then in two parts, and the sleeve is sewn to both.
+- **Hood** (a collar): one piece with its fold down the back of the head, the top edge sewn together from the fold to
+  the face, and the lower edge, at least 54 cm, eased onto the neckline. It is put on round the head (a placement
+  point of its own, *Head*).
 - **Tulip** skirt: a wrap whose two fronts curve away from the waist to the hem.
 - **Collars**: stand, mandarin (open at the centre front) and funnel, each a straight band the length of the
   neckline, and **Peter Pan**: a flat ring whose inner edge is the neckline, open at the centre front, which lies on

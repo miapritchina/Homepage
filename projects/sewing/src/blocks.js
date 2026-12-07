@@ -136,7 +136,7 @@ export function bodice(m0, opt = {}) {
   // (opt.close, for a corset: 2 cm of ease round the waist instead of 6)
   const need = Math.max(0, half - (m.waist / 2 + (opt.close ? 1 : 3))), f = easy || opt.trapeze ? 0 : Math.min(opt.close ? 1.6 : 1.25, need / 12);
   // opt.shape: 'darts' (bust and waist darts), 'bust' (no waist darts), 'princess' (seams from the shoulder through the bust point)
-  const shape = easy ? 'darts' : opt.raglan || opt.kimono || dropSh ? (opt.shape === 'bust' ? 'bust' : 'darts') : opt.shape || 'darts', wd = shape === 'bust' ? 0 : 1;
+  const shape0 = easy ? 'darts' : opt.raglan || opt.kimono || dropSh ? (opt.shape === 'bust' ? 'bust' : 'darts') : opt.shape || 'darts', fromArm = shape0 === 'princessA', shape = fromArm ? 'princess' : shape0, wd = shape === 'bust' ? 0 : 1;
   const wDartB = 3.5 * f * wd, wDartF = 4.5 * f * wd, inB = 1.5 * f, inF = 2.5 * f;
   // the hip line must hold half the hip plus 2.5 cm
   const hipAdd = Math.max(0, (m.hip / 2 + 2.5 - half) / 2);
@@ -378,23 +378,25 @@ export function bodice(m0, opt = {}) {
     };
     const M = [lerp(neckPt[0], shTip[0], 0.5), lerp(neckPt[1], shTip[1], 0.5)], M1 = back1(M);
     const inF2 = line(bp[0], wDartF, bp[1], -1, dropF), outF = line(bp[0], wDartF, bp[1], 1, dropF);
-    const cf = [...neckF, { x: neckPt[0], y: neckPt[1], k: 'sh', en: 'shoulder' }, { x: M[0], y: M[1], k: 'pr', ...P }, { x: bp[0], y: bp[1], smooth: true },
+    // (fromArm: the seams start in the armholes instead, at the point where the armscye turns into the shoulder part)
+    const upF = fromArm ? [{ x: shTip[0], y: shTip[1], k: 'arm', en: 'armhole', c: fa[2][1] }, { x: fa[2][0][0], y: fa[2][0][1], k: 'pr', ...P }] : [{ x: M[0], y: M[1], k: 'pr', ...P }];
+    const cf = [...neckF, { x: neckPt[0], y: neckPt[1], k: 'sh', en: 'shoulder' }, ...upF, { x: bp[0], y: bp[1], smooth: true },
       ...inF2.map((q, i) => (i === inF2.length - 1 ? { ...q, k: 'hem', en: 'hem' } : { ...q, smooth: true })), { x: 0, y: hemY + dropF(0), smooth: true }];
     through(cf, cf.findIndex(q => q.k === 'pr'), cf.findIndex(q => q.k === 'hem'));
-    const sf = [{ x: M1[0], y: M1[1], k: 'sh', en: 'shoulder' }, { x: f30[0], y: f30[1], k: 'arm', en: 'armhole', c: frontArm[2][1] }, { x: f31[0], y: f31[1], smooth: true, c: frontArm[1][1] }, { x: Df[0], y: Df[1], smooth: true, c: frontArm[0][1] },
+    const sf = [...(fromArm ? [{ x: f31[0], y: f31[1], k: 'arm', en: 'armhole', c: frontArm[1][1] }] : [{ x: M1[0], y: M1[1], k: 'sh', en: 'shoulder' }, { x: f30[0], y: f30[1], k: 'arm', en: 'armhole', c: frontArm[2][1] }, { x: f31[0], y: f31[1], smooth: true, c: frontArm[1][1] }]), { x: Df[0], y: Df[1], smooth: true, c: frontArm[0][1] },
       { x: sideF, y: y2, k: 'side', en: 'side seam' }, ...sidePtsF.map(q => ({ ...q })),
       ...outF.reverse().map((q, i) => (i === 0 ? { ...q, k: 'pr', ...P } : { ...q, smooth: true })), { x: bp[0], y: bp[1], smooth: true }];
     through(sf, sf.findIndex(q => q.k === 'pr'), sf.length);
     const xd = x14 / 2, tipB = y2 + 1, Mb = [lerp(neckB[0], b11[0], 0.5), lerp(neckB[1], b11[1], 0.5)];
     const inB2 = line(xd, wDartB, tipB, -1, () => 0), outB = line(xd, wDartB, tipB, 1, () => 0);
-    const cb = [{ x: 0, y: ndB, smooth: true, c: [neckB[0] * 0.75, ndB], k: 'neck', en: 'neckline' }, { x: neckB[0], y: neckB[1], k: 'sh', en: 'shoulder' }, { x: Mb[0], y: Mb[1], k: 'pr', ...P }, { x: xd, y: tipB, smooth: true },
+    const cb = [{ x: 0, y: ndB, smooth: true, c: [neckB[0] * 0.75, ndB], k: 'neck', en: 'neckline' }, { x: neckB[0], y: neckB[1], k: 'sh', en: 'shoulder' }, ...(fromArm ? [{ x: b11[0], y: b11[1], k: 'arm', en: 'armhole', c: backArm[2][1] }, { x: b16[0], y: b16[1], k: 'pr', ...P }] : [{ x: Mb[0], y: Mb[1], k: 'pr', ...P }]), { x: xd, y: tipB, smooth: true },
       ...inB2.map((q, i) => (i === inB2.length - 1 ? { ...q, k: 'hem', en: 'hem' } : { ...q, smooth: true })), { x: 0, y: hemY, smooth: true }];
     through(cb, cb.findIndex(q => q.k === 'pr'), cb.findIndex(q => q.k === 'hem'));
-    const sb = [{ x: Mb[0], y: Mb[1], k: 'sh', en: 'shoulder' }, { x: b11[0], y: b11[1], k: 'arm', en: 'armhole', c: backArm[2][1] }, { x: b16[0], y: b16[1], smooth: true, c: backArm[1][1] }, { x: Db[0], y: Db[1], smooth: true, c: backArm[0][1] },
+    const sb = [...(fromArm ? [{ x: b16[0], y: b16[1], k: 'arm', en: 'armhole', c: backArm[1][1] }] : [{ x: Mb[0], y: Mb[1], k: 'sh', en: 'shoulder' }, { x: b11[0], y: b11[1], k: 'arm', en: 'armhole', c: backArm[2][1] }, { x: b16[0], y: b16[1], smooth: true, c: backArm[1][1] }]), { x: Db[0], y: Db[1], smooth: true, c: backArm[0][1] },
       { x: sideB, y: y2, k: 'side', en: 'side seam' }, ...sidePtsB.map(q => ({ ...q })),
       ...outB.reverse().map((q, i) => (i === 0 ? { ...q, k: 'pr', ...P } : { ...q, smooth: true })), { x: xd, y: tipB, smooth: true }];
     through(sb, sb.findIndex(q => q.k === 'pr'), sb.length);
-    return { panels: { cf: whole(cf), sf: s => ring(sf, s), cb: whole(cb), sb: s => ring(sb, s) }, armhole: { fu, fl, bu, bl, H }, hem, m };
+    return { fromArm, panels: { cf: whole(cf), sf: s => ring(sf, s), cb: whole(cb), sb: s => ring(sb, s) }, armhole: { fu, fl, bu, bl, H }, hem, m };
   }
   return { front: finish(front, wdF), back: finish(back, wdB), armhole: { fu, fl, bu, bl, H, drop: dropSh }, hem, raglan, kimono, gathered, cami, fronts, m };
 }

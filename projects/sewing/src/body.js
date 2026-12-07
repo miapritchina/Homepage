@@ -494,6 +494,8 @@ export function buildBody(mIn) {
     }
   }
   tubeSnap('neck-front', 'Neck', [0, yNeck + neckLen * 0.5, 0], [0, yNeck - 10, 0], [0, 0, 1], neckR + 1, 0, 'neck-front', true);
+  // round the head, from above the crown down: where a hood is put on
+  tubeSnap('head-back', 'Head', [0, yTop + 2, 0], [0, yNeck, 0], [0, 0, -1], headR + 1.5, 0.3, 'head-back', false);
   tubeSnap('neck-back', 'Neck back', [0, yNeck + neckLen * 0.5, 0], [0, yNeck - 10, 0], [0, 0, -1], neckR + 1, 0, 'neck-back', true);
 
   // Flat round the body: the piece lies level, like a table top, with the body through its middle. A circular skirt
