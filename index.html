@@ -149,14 +149,6 @@
     line-height: 1.7;
   }
 
-  .standfirst a {
-    color: var(--ink);
-    text-decoration-color: var(--seal);
-    text-underline-offset: 3px;
-    text-decoration-thickness: 1px;
-  }
-  .standfirst a:hover { color: var(--seal); }
-
   /* ---------- section headings ---------- */
 
   .section-head {
@@ -237,18 +229,15 @@
   }
 
   .title a {
-    text-decoration: none;
-    background-image: linear-gradient(var(--seal), var(--seal));
-    background-repeat: no-repeat;
-    background-position: 0 92%;
-    background-size: 0% 1px;
-    transition: background-size 0.4s var(--ease), color 0.3s var(--ease);
+    /* Always underlined: the title is the only link that opens the project. */
+    text-decoration: underline;
+    text-decoration-color: var(--seal);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.16em;
+    transition: color 0.3s var(--ease);
   }
 
-  .entry:hover .title a,
-  .title a:focus-visible {
-    background-size: 100% 1px;
-  }
+  .title a:hover { color: var(--seal); }
 
   /* The whole card is clickable via this stretched link, but the visible
      anchor text stays the title for screen readers and status-bar previews. */
@@ -316,24 +305,6 @@
   }
 
   .links a:hover { color: var(--seal); }
-
-  .links .live {
-    color: var(--ink);
-    display: inline-flex;
-    align-items: center;
-    gap: 0.45rem;
-  }
-
-  .links .live::before {
-    content: "";
-    width: 5px;
-    height: 5px;
-    border-radius: 50%;
-    background: var(--seal);
-    flex: none;
-  }
-
-  .entry:hover .links .live { color: var(--seal); }
 
   /* ---------- archive: same data, quieter ---------- */
 
@@ -458,9 +429,8 @@ addEventListener('appinstalled', function () { posthog.capture('app_installed');
       <h1 class="reveal" style="--i:0">Mia<br />Pritchina<em>.</em></h1>
       <p class="standfirst reveal" style="--i:1">
         An index of things I&rsquo;ve built and put on the web &mdash; mostly small,
-        self-contained tools for painting, language and music. Everything below is
-        live, and every source is on
-        <a href="https://github.com/miapritchina">GitHub</a>.
+        self-contained tools for painting, language and music. I use AI to write the
+        code, and put thorough work into the design and functionality.
       </p>
     </div>
   </header>
@@ -488,7 +458,6 @@ addEventListener('appinstalled', function () { posthog.capture('app_installed');
           </ul>
         </div>
         <div class="links">
-          <a class="live" href="projects/sewing/">Open</a>
           <a href="https://github.com/miapritchina/Homepage/tree/main/projects/sewing">Source</a>
         </div>
       </li>
@@ -509,7 +478,6 @@ addEventListener('appinstalled', function () { posthog.capture('app_installed');
           </ul>
         </div>
         <div class="links">
-          <a class="live" href="projects/chinese-paintings/">Open</a>
           <a href="https://github.com/miapritchina/Homepage/tree/main/projects/chinese-paintings">Source</a>
         </div>
       </li>
@@ -531,7 +499,6 @@ addEventListener('appinstalled', function () { posthog.capture('app_installed');
           </ul>
         </div>
         <div class="links">
-          <a class="live" href="projects/ink-water-stone/">Open</a>
           <a href="https://github.com/miapritchina/Homepage/tree/main/projects/ink-water-stone">Source</a>
         </div>
       </li>
@@ -552,7 +519,6 @@ addEventListener('appinstalled', function () { posthog.capture('app_installed');
           </ul>
         </div>
         <div class="links">
-          <a class="live" href="https://miapritchina.github.io/recipebook/">Open</a>
           <a href="https://github.com/miapritchina/recipebook">Source</a>
         </div>
       </li>
@@ -574,7 +540,6 @@ addEventListener('appinstalled', function () { posthog.capture('app_installed');
           </ul>
         </div>
         <div class="links">
-          <a class="live" href="https://miapritchina.github.io/paintwheel/">Open</a>
           <a href="https://github.com/miapritchina/paintwheel">Source</a>
         </div>
       </li>
@@ -595,7 +560,6 @@ addEventListener('appinstalled', function () { posthog.capture('app_installed');
           </ul>
         </div>
         <div class="links">
-          <a class="live" href="https://miapritchina.github.io/chineseapp/">Open</a>
           <a href="https://github.com/miapritchina/chineseapp">Source</a>
         </div>
       </li>
@@ -616,7 +580,6 @@ addEventListener('appinstalled', function () { posthog.capture('app_installed');
           </ul>
         </div>
         <div class="links">
-          <a class="live" href="https://miapritchina.github.io/-/">Open</a>
           <a href="https://github.com/miapritchina/-">Source</a>
         </div>
       </li>
@@ -638,7 +601,6 @@ addEventListener('appinstalled', function () { posthog.capture('app_installed');
           </ul>
         </div>
         <div class="links">
-          <a class="live" href="https://miapritchina.github.io/sentence_sentences_front/">Open</a>
           <a href="https://github.com/miapritchina/sentence_sentences_front">Source</a>
         </div>
       </li>
@@ -659,7 +621,6 @@ addEventListener('appinstalled', function () { posthog.capture('app_installed');
           </ul>
         </div>
         <div class="links">
-          <a class="live" href="https://miapritchina.github.io/kaleidoscope/">Open</a>
           <a href="https://github.com/miapritchina/kaleidoscope">Source</a>
         </div>
       </li>
@@ -681,7 +642,6 @@ addEventListener('appinstalled', function () { posthog.capture('app_installed');
           </ul>
         </div>
         <div class="links">
-          <a class="live" href="https://miapritchina.github.io/chords-db/">Open</a>
           <a href="https://github.com/miapritchina/chords-db">Source</a>
         </div>
       </li>
@@ -703,7 +663,6 @@ addEventListener('appinstalled', function () { posthog.capture('app_installed');
           </ul>
         </div>
         <div class="links">
-          <a class="live" href="https://miapritchina.github.io/SoundReWave/">Open</a>
           <a href="https://github.com/miapritchina/SoundReWave">Source</a>
         </div>
       </li>
@@ -728,7 +687,6 @@ addEventListener('appinstalled', function () { posthog.capture('app_installed');
           <p class="desc">An alphabet toy: pick any Google font and watch the letterforms change.</p>
         </div>
         <div class="links">
-          <a class="live" href="https://miapritchina.github.io/ABCsite/">Open</a>
           <a href="https://github.com/miapritchina/ABCsite">Source</a>
         </div>
       </li>
@@ -742,7 +700,6 @@ addEventListener('appinstalled', function () { posthog.capture('app_installed');
           <p class="desc">A small CSS-animation study that picks between two options.</p>
         </div>
         <div class="links">
-          <a class="live" href="https://miapritchina.github.io/random_picker/">Open</a>
           <a href="https://github.com/miapritchina/random_picker">Source</a>
         </div>
       </li>
@@ -757,7 +714,7 @@ addEventListener('appinstalled', function () { posthog.capture('app_installed');
 
 </div>
 <script>
-// Analytics: which project gets opened from here, and whether the live site or the source
+// Analytics: which project gets opened from here, and whether the live site (title) or the source
 document.addEventListener('click', function (e) {
   var a = e.target.closest('.entry a');
   if (!a || !window.posthog) return;
